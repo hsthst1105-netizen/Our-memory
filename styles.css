@@ -354,3 +354,13 @@ input { font: inherit; color: inherit; }
 /* turned pictures in the grid: swap sides so they still fill the card */
 .tile .thumb > img.side, .tile .thumb > video.side { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 133.34%; height: 75%; }
 #rotBtn { font-size: 22px; font-weight: 700; }
+
+/* a video in its own full screen must drop the centering shift used inside the card */
+.media-box video:fullscreen, .media-box img:fullscreen {
+  position: static !important; translate: none !important; rotate: none !important;
+  width: 100% !important; height: 100% !important; object-fit: contain; background: #000;
+}
+.media-box video:-webkit-full-screen {
+  position: static !important; translate: none !important; rotate: none !important;
+  width: 100% !important; height: 100% !important; object-fit: contain; background: #000;
+}
