@@ -475,13 +475,53 @@
   }
 
   // Add files to a studio; returns the ids that were saved.
-  async function addTo(files, studio) {
-    if (mode === "cloud") return cloudAdd(files, studio);
-    const ids = [];
+  // ---------- duplicate check ----------
+  // A fingerprint of the file's contents (same photo = same fingerprint, whatever its name).
+  async function fingerprint(f) {
+    const MB = 1024 * 1024;
+    let buf, tag = "";
+    if (f.size <= 16 * MB) buf = await f.arrayBuffer();
+    else { // big videos: size + start + end is enough and much faster
+      tag = "p";
+      buf = await new Blob([String(f.size), f.slice(0, 4 * MB), f.slice(f.size - 4 * MB)]).arrayBuffer();
+    }
+    if (!(window.crypto && crypto.subtle)) return null;
+    const d = await crypto.subtle.digest("SHA-256", buf);
+    return tag + [...new Uint8Array(d)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  async function splitDuplicates(files) {
+    const known = new Map();
+    for (const i of [...items, ...pending.values()]) if (i.hash) known.set(i.hash, i);
+    const fresh = [], dups = [];
     for (const f of files) {
+      let h = null;
+      try { h = await fingerprint(f); } catch (e) { console.warn("fingerprint", e); }
+      const hit = h && known.get(h);
+      if (hit) { dups.push(hit); continue; }
+      if (h) known.set(h, { id: null }); // the same file picked twice at once
+      fresh.push({ f, hash: h });
+    }
+    return { fresh, dups };
+  }
+  function dupText(dups) {
+    const where = [...new Set(dups.filter((d) => d.studio).map((d) => settings.studioName[d.studio]))].join(", ");
+    return dups.length === 1 ? `already added${where ? " in " + where : ""}` : `${dups.length} already added${where ? " (" + where + ")" : ""}`;
+  }
+
+  async function addTo(files, studio) {
+    const { fresh, dups } = await splitDuplicates(files);
+    const dupIds = dups.map((d) => d.id).filter(Boolean);
+    if (!fresh.length) { if (dups.length) toast(`Skipped: ${dupText(dups)} 👍`); return dupIds; }
+    if (mode === "cloud") {
+      const done = await cloudAdd(fresh, studio);
+      if (dups.length) toast(`Shared ${done.length} · skipped ${dupText(dups)} 👍`);
+      return [...done, ...dupIds];
+    }
+    const ids = [];
+    for (const { f, hash } of fresh) {
       // use the photo's own date when the phone provides it
       const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
-      const it = newItem(studio, f, { createdAt: when + ids.length / 1000 });
+      const it = newItem(studio, f, { createdAt: when + ids.length / 1000, hash });
       const t = await makeThumb(f);
       if (t) it.thumbBlob = t;
       try { await idb.put(it); items.push(it); ids.push(it.id); }
@@ -489,8 +529,8 @@
     }
     sortItems();
     render();
-    if (ids.length) toast(`Added ${ids.length} to ${settings.studioName[studio]} 💕`);
-    return ids;
+    if (ids.length) toast(`Added ${ids.length} to ${settings.studioName[studio]} 💕` + (dups.length ? ` · skipped ${dupText(dups)} 👍` : ""));
+    return [...ids, ...dupIds];
   }
   ["#fileInput", "#galleryInput", "#cameraInput"].forEach((id) => ($(id).onchange = addFiles));
 
@@ -1339,21 +1379,46 @@
     }
   }
   let backfillTimer = 0;
-  const scheduleBackfill = () => { clearTimeout(backfillTimer); backfillTimer = setTimeout(backfillThumbs, 1500); };
+  const scheduleBackfill = () => {
+    clearTimeout(backfillTimer);
+    backfillTimer = setTimeout(async () => { await backfillThumbs(); await backfillHashes(); }, 1500);
+  };
+  const hashTried = new Set();
+  let hashRunning = false;
+  async function backfillHashes() {
+    if (hashRunning) return;
+    hashRunning = true;
+    try {
+      for (;;) {
+        const it = items.find((i) => !i.hash && !i.pending && !hashTried.has(i.id));
+        if (!it) break;
+        hashTried.add(it.id);
+        // only the original file gives the right fingerprint (uploads were made smaller)
+        let src = mode === "cloud" ? null : it.blob;
+        if (!src) { try { const l = await idb.get(it.id); src = l && l.blob; } catch {} }
+        if (!src) continue;
+        try {
+          it.hash = await fingerprint(src);
+          if (!it.hash) continue;
+          if (mode === "cloud") await cloud.saveItem(it); else await idb.put(it);
+        } catch (e) { console.warn("fingerprint not saved", e); }
+      }
+    } finally { hashRunning = false; }
+  }
 
-  async function cloudAdd(files, studio = current) {
-    const big = files.filter((f) => f.size > 200 * 1024 * 1024);
+  async function cloudAdd(entries, studio = current) {
+    const big = entries.filter((e) => e.f.size > 200 * 1024 * 1024);
     if (big.length) {
       toast(`${big.length === 1 ? "That video is" : big.length + " files are"} over 200 MB. Try a shorter clip 🙏`);
-      files = files.filter((f) => f.size <= 200 * 1024 * 1024);
-      if (!files.length) return [];
+      entries = entries.filter((e) => e.f.size <= 200 * 1024 * 1024);
+      if (!entries.length) return [];
     }
     const list = [];
     let n = 0;
-    for (const f of files) {
+    for (const { f, hash } of entries) {
       const blob = await shrink(f);
       const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
-      const item = newItem(studio, blob, { createdAt: when + n++ / 1000 });
+      const item = newItem(studio, blob, { createdAt: when + n++ / 1000, hash });
       delete item.blob;
       list.push({ item, blob });
     }
