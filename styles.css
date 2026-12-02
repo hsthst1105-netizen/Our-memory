@@ -319,3 +319,6 @@ input { font: inherit; color: inherit; }
 .burst { position: absolute; left: 50%; top: 45%; z-index: 6; font-size: 90px; translate: -50% -50%; opacity: 0; pointer-events: none; }
 .burst.go { animation: burst .8s ease; }
 @keyframes burst { 0% { opacity: 0; scale: .3; } 25% { opacity: 1; scale: 1.15; } 60% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.3; } }
+
+.tile.shown { animation: none; }
+.tile .like.quiet { animation: none; }

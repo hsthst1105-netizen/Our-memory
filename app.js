@@ -205,9 +205,83 @@
 
   function filterCss(id) { return FILTERS.find((f) => f.id === id)?.css || "none"; }
 
+  // Tiles are kept and reused between renders, so a like or a change from the
+  // other phone only touches the tiles that changed (no reload, no flicker).
+  const tileCache = new Map(); // id -> { sig, el }
+  const tileSig = (it) => JSON.stringify([urlFor(it), it.type, it.filter, it.stickers, it.caption, it.createdAt, !!it.pending]);
+
+  function setLike(el, fav) {
+    const like = el.querySelector(".like");
+    if (!like) return;
+    if (like.classList.contains("on") === !!fav) return;
+    like.classList.remove("quiet");
+    like.classList.toggle("on", !!fav);
+    like.setAttribute("aria-label", fav ? "Unlike" : "Like");
+    like.textContent = fav ? "💗" : "🤍";
+  }
+
+  function makeTile(it) {
+    const tile = document.createElement("button");
+    tile.className = "tile" + (it.pending ? " pending" : "");
+    tile.dataset.id = it.id;
+    tile.addEventListener("animationend", (e) => { if (e.target === tile) tile.classList.add("shown"); });
+    tile.innerHTML = `<span class="tape"></span><div class="thumb"></div><span class="tcap"></span>`;
+    const thumb = tile.querySelector(".thumb");
+    let m;
+    if (it.type === "video") {
+      m = document.createElement("video");
+      m.src = urlFor(it) + "#t=0.5";
+      m.muted = true; m.playsInline = true; m.preload = "metadata";
+      tile.addEventListener("mouseenter", () => m.play().catch(() => {}));
+      tile.addEventListener("mouseleave", () => m.pause());
+      const b = document.createElement("span"); b.className = "badge"; b.textContent = "▶ Video";
+      thumb.appendChild(b);
+    } else {
+      m = document.createElement("img");
+      m.loading = "lazy"; m.alt = it.caption || "Memory photo";
+      m.src = urlFor(it);
+    }
+    m.style.filter = filterCss(it.filter);
+    thumb.prepend(m);
+    if (it.stickers.length) {
+      const layer = document.createElement("div");
+      layer.className = "mini-stickers";
+      for (const s of it.stickers) {
+        const sp = document.createElement("span");
+        sp.textContent = s.e;
+        Object.assign(sp.style, { left: s.x * 100 + "%", top: s.y * 100 + "%", rotate: (s.r || 0) + "deg", fontSize: `calc(${s.s} * 100cqw)` });
+        layer.appendChild(sp);
+      }
+      thumb.style.containerType = "inline-size";
+      thumb.appendChild(layer);
+    }
+    if (!it.pending) {
+      const like = document.createElement("span");
+      like.className = "like";
+      like.setAttribute("role", "button");
+      like.textContent = "🤍";
+      like.setAttribute("aria-label", "Like");
+      like.onclick = (e) => { e.stopPropagation(); toggleLike(it.id); };
+      thumb.appendChild(like);
+      if (it.fav) { like.classList.add("on", "quiet"); like.textContent = "💗"; like.setAttribute("aria-label", "Unlike"); }
+    }
+    tile.querySelector(".tcap").textContent = it.caption || fmtDate(it.createdAt);
+    if (it.pending) {
+      const bar = document.createElement("span");
+      bar.className = "up";
+      bar.innerHTML = `<i style="width:${Math.round((it.progress || 0) * 100)}%"></i>`;
+      thumb.appendChild(bar);
+    }
+    tile.onclick = () => {
+      const cur = items.find((i) => i.id === it.id);
+      if (!cur || cur.pending) toast("Still uploading… ⏫");
+      else openViewer(it.id);
+    };
+    return tile;
+  }
+
   function renderGrid() {
     const grid = $("#grid");
-    grid.innerHTML = "";
     let list = items.filter((i) => i.studio === current);
     if (show === "image" || show === "video") list = list.filter((i) => i.type === show);
     if (sortBy === "liked") list = list.filter((i) => i.fav);
@@ -217,59 +291,22 @@
       ? "No liked memories here yet<br />Tap <b>🤍</b> on a photo to like it"
       : "No memories yet<br />Tap <b>＋</b> below to add photos &amp; videos";
 
-    for (const it of list) {
-      const tile = document.createElement("button");
-      tile.className = "tile" + (it.pending ? " pending" : "");
-      tile.dataset.id = it.id;
-      tile.innerHTML = `<span class="tape"></span><div class="thumb"></div><span class="tcap"></span>`;
-      const thumb = tile.querySelector(".thumb");
-      let m;
-      if (it.type === "video") {
-        m = document.createElement("video");
-        m.src = urlFor(it) + "#t=0.5";
-        m.muted = true; m.playsInline = true; m.preload = "metadata";
-        tile.addEventListener("mouseenter", () => m.play().catch(() => {}));
-        tile.addEventListener("mouseleave", () => m.pause());
-        const b = document.createElement("span"); b.className = "badge"; b.textContent = "▶ Video";
-        thumb.appendChild(b);
-      } else {
-        m = document.createElement("img");
-        m.loading = "lazy"; m.alt = it.caption || "Memory photo";
-        m.src = urlFor(it);
+    const els = list.map((it) => {
+      const sig = tileSig(it);
+      let c = tileCache.get(it.id);
+      if (!c || c.sig !== sig) {
+        c = { sig, el: makeTile(it) };
+        tileCache.set(it.id, c);
       }
-      m.style.filter = filterCss(it.filter);
-      thumb.prepend(m);
-      if (it.stickers.length) {
-        const layer = document.createElement("div");
-        layer.className = "mini-stickers";
-        for (const s of it.stickers) {
-          const sp = document.createElement("span");
-          sp.textContent = s.e;
-          Object.assign(sp.style, { left: s.x * 100 + "%", top: s.y * 100 + "%", rotate: (s.r || 0) + "deg", fontSize: `calc(${s.s} * 100cqw)` });
-          layer.appendChild(sp);
-        }
-        thumb.style.containerType = "inline-size";
-        thumb.appendChild(layer);
-      }
-      if (!it.pending) {
-        const like = document.createElement("span");
-        like.className = "like" + (it.fav ? " on" : "");
-        like.setAttribute("role", "button");
-        like.setAttribute("aria-label", it.fav ? "Unlike" : "Like");
-        like.textContent = it.fav ? "💗" : "🤍";
-        like.onclick = (e) => { e.stopPropagation(); toggleLike(it.id); };
-        thumb.appendChild(like);
-      }
-      tile.querySelector(".tcap").textContent = it.caption || fmtDate(it.createdAt);
-      if (it.pending) {
-        const bar = document.createElement("span");
-        bar.className = "up";
-        bar.innerHTML = `<i style="width:${Math.round((it.progress || 0) * 100)}%"></i>`;
-        thumb.appendChild(bar);
-      }
-      tile.onclick = () => (it.pending ? toast("Still uploading… ⏫") : openViewer(it.id));
-      grid.appendChild(tile);
-    }
+      setLike(c.el, it.fav);
+      return c.el;
+    });
+    // forget tiles of deleted memories
+    const alive = new Set(items.map((i) => i.id));
+    for (const id of tileCache.keys()) if (!alive.has(id)) tileCache.delete(id);
+    // only touch the DOM order when it actually changed
+    const same = grid.children.length === els.length && els.every((el, i) => grid.children[i] === el);
+    if (!same) grid.replaceChildren(...els);
   }
 
   function render() { renderHeader(); renderGrid(); }
@@ -279,7 +316,9 @@
     const it = items.find((i) => i.id === id);
     if (!it) return;
     it.fav = !it.fav;
-    renderGrid();
+    const c = tileCache.get(id);
+    if (c) setLike(c.el, it.fav);
+    if (sortBy === "liked") renderGrid();
     if (it.fav) toast("Liked 💗");
     try { await persist(it); }
     catch (e) { console.error(e); it.fav = !it.fav; renderGrid(); toast("Couldn't save the like 😢"); }
