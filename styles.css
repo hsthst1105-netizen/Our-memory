@@ -284,3 +284,13 @@ input { font: inherit; color: inherit; }
 .tile .up { position: absolute; inset: auto 0 0 0; height: 5px; background: rgba(255,255,255,.6); z-index: 3; }
 .tile .up i { display: block; height: 100%; background: var(--pink-deep); transition: width .2s; }
 .tile.pending .thumb > img, .tile.pending .thumb > video { opacity: .6; }
+
+/* profile photo */
+.avatar-wrap { position: relative; display: block; }
+.avatar-wrap .cam { position: absolute; right: -2px; bottom: 0; width: 28px; height: 28px; border-radius: 50%;
+  background: #fff; display: grid; place-items: center; font-size: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.15); border: 2px solid var(--pink-soft); }
+.av-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.av-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 46vh; overflow-y: auto; margin-top: 8px; padding: 3px; }
+.av-opt { aspect-ratio: 1; border-radius: 50%; overflow: hidden; padding: 0; background: var(--pink-soft); box-shadow: 0 0 0 2px #fff; }
+.av-opt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.av-opt.sel { box-shadow: 0 0 0 3px var(--pink-deep); }

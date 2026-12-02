@@ -31,7 +31,7 @@
       </div>
       <div class="pair">
         <button class="person" data-studio="emma">
-          <span class="avatar" id="avatar-emma"></span>
+          <span class="avatar-wrap" title="Change photo"><span class="avatar" id="avatar-emma"></span><span class="cam">📷</span></span>
           <span class="pname" id="pname-emma">Emma</span>
         </button>
         <div class="heart-wrap">
@@ -39,7 +39,7 @@
           <span class="dday" id="dday">D+?</span>
         </div>
         <button class="person" data-studio="hong">
-          <span class="avatar" id="avatar-hong"></span>
+          <span class="avatar-wrap" title="Change photo"><span class="avatar" id="avatar-hong"></span><span class="cam">📷</span></span>
           <span class="pname" id="pname-hong">Hong</span>
         </button>
       </div>
@@ -82,6 +82,7 @@
   <button class="fab" id="addBtn" aria-label="Add photos"><span>＋</span></button>
   <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden />
   <input type="file" id="galleryInput" multiple hidden />
+  <input type="file" id="avatarInput" accept="image/*" hidden />
   <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
 
   <!-- add sheet -->
@@ -161,7 +162,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-7</p>
+      <p class="note version">App version 2026.12.02-8</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -223,6 +224,20 @@
 
       <p class="cl-err" id="clErr" hidden></p>
       <div class="card-actions"><button class="mini ghost" data-close>Close</button></div>
+    </div>
+  </div>
+
+  <!-- profile photo picker -->
+  <div class="modal sheet-modal" id="avatarPicker" hidden>
+    <div class="card add-card">
+      <h2 id="avatarTitle">Profile photo</h2>
+      <div class="av-actions">
+        <button class="mini primary" id="avatarNew">📷 New photo</button>
+        <button class="mini ghost" id="avatarAuto">✨ Automatic</button>
+      </div>
+      <p class="note">Or pick one of your memories:</p>
+      <div class="av-grid" id="avatarGrid"></div>
+      <button class="mini ghost cancel-wide" data-close>Cancel</button>
     </div>
   </div>
 

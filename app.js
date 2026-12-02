@@ -293,18 +293,24 @@
     e.target.value = "";
     const files = picked.map(asMedia).filter(Boolean);
     if (picked.length && !files.length) { toast("Only photos and videos can be added 🙏"); return; }
-    if (mode === "cloud") return cloudAdd(files);
-    let n = 0;
+    await addTo(files, current);
+  }
+
+  // Add files to a studio; returns the ids that were saved.
+  async function addTo(files, studio) {
+    if (mode === "cloud") return cloudAdd(files, studio);
+    const ids = [];
     for (const f of files) {
       // use the photo's own date when the phone provides it
       const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
-      const it = newItem(current, f, { createdAt: when + n / 1000 });
-      try { await idb.put(it); items.push(it); n++; }
+      const it = newItem(studio, f, { createdAt: when + ids.length / 1000 });
+      try { await idb.put(it); items.push(it); ids.push(it.id); }
       catch (err) { console.error(err); toast("Not enough storage space 😢"); break; }
     }
-    items.sort((a, b) => b.createdAt - a.createdAt);
+    sortItems();
     render();
-    if (n) toast(`Added ${n} to ${settings.studioName[current]} 💕`);
+    if (ids.length) toast(`Added ${ids.length} to ${settings.studioName[studio]} 💕`);
+    return ids;
   }
   ["#fileInput", "#galleryInput", "#cameraInput"].forEach((id) => ($(id).onchange = addFiles));
 
@@ -314,7 +320,52 @@
     try { localStorage.setItem("om_current", s); } catch {}
     render();
   }
-  $$(".tab, .person").forEach((b) => (b.onclick = () => switchStudio(b.dataset.studio)));
+  $$(".tab").forEach((b) => (b.onclick = () => switchStudio(b.dataset.studio)));
+  $$(".person").forEach((b) =>
+    (b.onclick = (e) => (e.target.closest(".avatar-wrap") ? openAvatarPicker(b.dataset.studio) : switchStudio(b.dataset.studio)))
+  );
+
+  // ---------- profile photo ----------
+  let avatarFor = "emma";
+  function setAvatar(s, id) {
+    settings.avatar[s] = id;
+    saveSettings();
+    renderHeader();
+    $("#avatarPicker").hidden = true;
+    toast(id ? "Profile photo changed 💗" : "Using the newest photo ✨");
+  }
+  function openAvatarPicker(s) {
+    avatarFor = s;
+    $("#avatarTitle").textContent = `${settings.personName[s]}'s profile photo`;
+    const grid = $("#avatarGrid");
+    grid.innerHTML = "";
+    const imgs = items.filter((i) => i.type === "image" && !i.pending);
+    const list = [...imgs.filter((i) => i.studio === s), ...imgs.filter((i) => i.studio !== s)];
+    for (const it of list) {
+      const b = document.createElement("button");
+      b.className = "av-opt" + (settings.avatar[s] === it.id ? " sel" : "");
+      const img = document.createElement("img");
+      img.loading = "lazy";
+      img.alt = "";
+      img.src = urlFor(it);
+      b.appendChild(img);
+      b.onclick = () => setAvatar(s, it.id);
+      grid.appendChild(b);
+    }
+    if (!list.length) grid.innerHTML = '<p class="note">No photos yet. Tap <b>New photo</b> 📷</p>';
+    $("#avatarPicker").hidden = false;
+  }
+  $("#avatarAuto").onclick = () => setAvatar(avatarFor, null);
+  $("#avatarNew").onclick = () => $("#avatarInput").click();
+  $("#avatarInput").onchange = async (e) => {
+    const f = asMedia(e.target.files[0] || new File([], "x"));
+    e.target.value = "";
+    if (!f || f.type.startsWith("video")) { toast("Please choose a photo 🙏"); return; }
+    const s = avatarFor;
+    $("#avatarPicker").hidden = true;
+    const ids = await addTo([f], s);
+    if (ids && ids[0]) setAvatar(s, ids[0]);
+  };
   $$(".chip").forEach((c) =>
     (c.onclick = () => {
       show = c.dataset.show;
@@ -805,7 +856,7 @@
 
   // Upload items one after another; each shows on both phones as soon as it's done.
   async function uploadQueue(list, label) {
-    let ok = 0;
+    const done = [];
     for (const [n, { item, blob }] of list.entries()) {
       if (mode !== "cloud") break;
       const p = { ...item, blob: undefined, pending: true, progress: 0, mime: blob.type };
@@ -818,7 +869,7 @@
       toast(status);
       try {
         await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); });
-        ok++;
+        done.push(item.id);
       } catch (e) {
         console.error(e);
         pending.delete(item.id);
@@ -827,22 +878,23 @@
         toast("Upload failed 😢 " + (cloud.authMessage(e) || ""));
       }
     }
+    const ok = done.length;
     clProgress(ok ? `Uploaded ${ok} 💕` : "");
     if (ok) toast(`Shared ${ok} ${ok === 1 ? "memory" : "memories"} 💕`);
-    return ok;
+    return done;
   }
 
-  async function cloudAdd(files) {
+  async function cloudAdd(files, studio = current) {
     const list = [];
     let n = 0;
     for (const f of files) {
       const blob = await shrink(f);
       const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
-      const item = newItem(current, blob, { createdAt: when + n++ / 1000 });
+      const item = newItem(studio, blob, { createdAt: when + n++ / 1000 });
       delete item.blob;
       list.push({ item, blob });
     }
-    await uploadQueue(list, "Uploading");
+    return uploadQueue(list, "Uploading");
   }
 
   // ----- the shared space window -----
