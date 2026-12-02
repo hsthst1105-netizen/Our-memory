@@ -622,3 +622,14 @@ input { font: inherit; color: inherit; }
 @keyframes blink { 50% { opacity: .3; } }
 .tile .saving { position: absolute; right: 6px; bottom: 6px; z-index: 3; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
   color: #fff; background: rgba(245,165,36,.95); }
+
+/* totals */
+.totals { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; padding: 8px 10px; border-radius: 14px;
+  background: rgba(255,255,255,.7); border: 1.5px dashed var(--line); font-size: 13px; color: var(--ink-soft); }
+.totals b { color: var(--pink-deep); font-size: 15px; }
+.chip .cnt { margin-left: 2px; font-size: 11px; font-weight: 700; padding: 0 6px; border-radius: 999px; background: rgba(0,0,0,.06); }
+.chip.active .cnt { background: rgba(251,111,146,.18); }
+.chip { white-space: nowrap; display: inline-flex; align-items: center; gap: 2px; }
+@media (max-width: 400px) { .filters { gap: 4px; } .chip { padding: 6px 9px; font-size: 12.5px; } .sort select { padding: 6px 22px 6px 10px; font-size: 12.5px; } }
+.filters { flex-wrap: wrap; row-gap: 6px; }
+@media (max-width: 400px) { .totals { gap: 4px 10px; font-size: 12px; } .totals b { font-size: 14px; } }

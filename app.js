@@ -241,6 +241,7 @@
       }
     }
     renderRings();
+    renderTotals();
     $("#studioTitle").textContent = settings.studioName[current];
     $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.studio === current));
 
@@ -257,6 +258,18 @@
       since.innerHTML = '<button id="setStartLink">Set the day it all began 💕</button>';
       $("#setStartLink").onclick = openSettings;
     }
+  }
+
+  // Totals for all studios (header) and for the open studio (filter buttons).
+  function renderTotals() {
+    const all = items.filter((i) => !i.pending);
+    const ph = all.filter((i) => i.type === "image").length, vi = all.length - ph;
+    $("#totals").innerHTML = `<span>💞 <b>${all.length}</b> memories</span><span>📷 <b>${ph}</b> ${ph === 1 ? "photo" : "photos"}</span><span>🎬 <b>${vi}</b> ${vi === 1 ? "video" : "videos"}</span>`;
+    const here = all.filter((i) => i.studio === current);
+    const hp = here.filter((i) => i.type === "image").length;
+    $("#cnt-all").textContent = here.length;
+    $("#cnt-image").textContent = hp;
+    $("#cnt-video").textContent = here.length - hp;
   }
 
   function filterCss(id) { return FILTERS.find((f) => f.id === id)?.css || "none"; }

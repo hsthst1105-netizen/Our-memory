@@ -57,6 +57,7 @@
           <span class="c-day"></span>
         </div>
       </div>
+      <div class="totals" id="totals" aria-label="All memories"></div>
     </header>
 
     <!-- studio tabs -->
@@ -82,9 +83,9 @@
           <button class="pencil" id="renameStudio" aria-label="Rename studio">✏️</button>
         </h1>
         <div class="filters">
-          <button class="chip active" data-show="all">All</button>
-          <button class="chip" data-show="image">Photos</button>
-          <button class="chip" data-show="video">Videos</button>
+          <button class="chip active" data-show="all">All <span class="cnt" id="cnt-all">0</span></button>
+          <button class="chip" data-show="image">Photos <span class="cnt" id="cnt-image">0</span></button>
+          <button class="chip" data-show="video">Videos <span class="cnt" id="cnt-video">0</span></button>
           <label class="sort" title="Sort">
             <select id="sortSel" aria-label="Sort">
               <option value="new">Newest</option>
@@ -208,7 +209,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-26</p>
+      <p class="note version">App version 2026.12.02-27</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>

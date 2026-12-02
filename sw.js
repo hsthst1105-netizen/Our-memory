@@ -1,7 +1,7 @@
 // Cache the app shell so it opens offline (photos live in IndexedDB).
 // Always ask the server for the newest files first (bypassing the browser's
 // HTTP cache), and fall back to the saved copy only when offline.
-const VERSION = "2026.12.02-26";
+const VERSION = "2026.12.02-27";
 const CACHE = "our-memory-" + VERSION;
 const SHELL = ["./", "index.html", "styles.css", "app.js", "cloud.js", "firebase-config.js", "icon.svg", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
