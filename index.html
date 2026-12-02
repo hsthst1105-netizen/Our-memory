@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" translate="no">
 <head>
   <meta charset="utf-8" />
+  <meta name="google" content="notranslate" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#ff8fab" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -94,7 +95,6 @@
       <button class="mini ghost cancel-wide" data-close>Cancel</button>
     </div>
   </div>
-  <input type="file" id="importInput" accept=".ourmemory,application/octet-stream" hidden />
 
   <!-- viewer / decorate -->
   <div class="sheet" id="viewer" hidden>
@@ -156,21 +156,12 @@
       </div>
       <label class="field"><span>The day we started</span><input type="date" id="setStart" /></label>
       <div class="field"><span>Theme color</span><div class="themes" id="themes"></div></div>
-      <div class="field" id="fileShareField">
-        <span>Share by file 💌</span>
-        <p class="note">Photos live only on this phone. Export them as one file, send it to your partner, and they tap <b>Import</b>.</p>
-        <div class="share-row">
-          <button class="mini ghost" id="exportBtn">📤 Export all</button>
-          <button class="mini ghost" id="importBtn">📥 Import</button>
-        </div>
-        <div class="progress" id="progress" hidden></div>
-      </div>
       <div class="field" id="installField">
         <span>Install the app 📲</span>
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-6</p>
+      <p class="note version">App version 2026.12.02-7</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>

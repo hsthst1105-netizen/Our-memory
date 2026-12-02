@@ -360,9 +360,7 @@
       box.appendChild(b);
     }
     $("#installField").hidden = !!standalone();
-    $("#fileShareField").hidden = mode === "cloud";
     $("#installNote").hidden = true;
-    progress("");
     $("#settings").hidden = false;
   }
   $("#settingsBtn").onclick = openSettings;
@@ -691,87 +689,6 @@
     if (!$("#viewer").hidden) closeViewer();
     $$(".modal").forEach((m) => (m.hidden = true));
   });
-
-  // ---------- share: export / import ----------
-  // File layout: "OURMEM1\n" + uint32 header length + header JSON + media bytes back to back.
-  const MAGIC = "OURMEM1\n";
-  const progress = (msg) => { const p = $("#progress"); p.hidden = !msg; p.textContent = msg || ""; };
-
-  $("#exportBtn").onclick = async () => {
-    if (!items.length) { toast("Nothing to export yet 📷"); return; }
-    progress("Packing your memories…");
-    try {
-      const meta = items.map(({ blob, ...rest }) => ({ ...rest, mime: blob.type, size: blob.size }));
-      const header = new TextEncoder().encode(JSON.stringify({
-        version: 1,
-        settings: { studioName: settings.studioName, personName: settings.personName, startDate: settings.startDate, theme: settings.theme, avatar: settings.avatar },
-        items: meta,
-      }));
-      const len = new Uint8Array(4);
-      new DataView(len.buffer).setUint32(0, header.length, true);
-      const name = `our-memory-${fmtDate(Date.now())}.ourmemory`;
-      const file = new File([MAGIC, len, header, ...items.map((i) => i.blob)], name, { type: "application/octet-stream" });
-      const mb = (file.size / 1048576).toFixed(1);
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        try { await navigator.share({ files: [file], title: "Our Memory" }); progress(`Shared ${items.length} memories (${mb} MB) 💌`); return; }
-        catch (e) { if (e.name === "AbortError") { progress(""); return; } }
-      }
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(file);
-      a.download = name;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
-      progress(`Saved ${name} (${mb} MB). Send it to your partner 💌`);
-    } catch (e) {
-      console.error(e);
-      progress("");
-      toast("Export failed 😢");
-    }
-  };
-
-  $("#importBtn").onclick = () => $("#importInput").click();
-  $("#importInput").onchange = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    try {
-      const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-      if (new TextDecoder().decode(head.slice(0, 8)) !== MAGIC) throw new Error("not an Our Memory file");
-      const len = new DataView(head.buffer).getUint32(8, true);
-      const data = JSON.parse(await file.slice(12, 12 + len).text());
-      let off = 12 + len, added = 0;
-      const have = new Set(items.map((i) => i.id));
-      for (const [n, m] of data.items.entries()) {
-        progress(`Importing ${n + 1} / ${data.items.length}…`);
-        const { mime, size, ...rest } = m;
-        const blob = new Blob([await file.slice(off, off + size).arrayBuffer()], { type: mime });
-        off += size;
-        if (have.has(rest.id) || !STUDIOS.includes(rest.studio)) continue;
-        const it = { ...rest, blob };
-        await idb.put(it);
-        items.push(it);
-        added++;
-      }
-      items.sort((a, b) => b.createdAt - a.createdAt);
-      const s = data.settings;
-      if (s && confirm("Also use the names, start date and theme from this file?")) {
-        Object.assign(settings.studioName, s.studioName);
-        Object.assign(settings.personName, s.personName);
-        Object.assign(settings.avatar, s.avatar);
-        if (s.startDate) settings.startDate = s.startDate;
-        if (s.theme) settings.theme = s.theme;
-        saveSettings(); applyTheme();
-      }
-      progress(`Imported ${added} new memories 💕`);
-      $("#settings").hidden = true;
-      render();
-      toast(`Imported ${added} new memories 💕`);
-    } catch (err) {
-      console.error(err);
-      progress("");
-      toast("That file couldn't be opened 😢");
-    }
-  };
 
   // ---------- install ----------
   let installEvt = null;

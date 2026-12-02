@@ -2,7 +2,7 @@
 
 **App:** https://hsthst1105-netizen.github.io/Our-memory/  
 Open it on your phone → Settings ⚙️ → *Add to home screen*.
-Share photos with your partner: Settings → **Export all** → send the file → they tap **Import**.
+Share photos with your partner: tap **Share** (top right), sign in, and join the same space (see below).
 
 Emma와 Hong의 커플 사진관 앱. 사진·영상을 모아 두고 프레임·필터·스티커·한 줄 메모로 꾸며요.
 
