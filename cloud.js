@@ -129,7 +129,7 @@ export function watch({ onItems, onSpace, onError }) {
   return () => { u1(); u2(); };
 }
 
-const META = ["studio", "type", "mime", "size", "createdAt", "caption", "frame", "filter", "stickers", "fav", "path", "url", "by", "thumbUrl", "thumbPath"];
+const META = ["studio", "type", "mime", "size", "createdAt", "caption", "frame", "filter", "stickers", "fav", "path", "url", "by", "thumbUrl", "thumbPath", "rot"];
 function metaOf(it) {
   const m = {};
   for (const k of META) if (it[k] !== undefined) m[k] = it[k];

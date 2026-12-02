@@ -126,6 +126,13 @@
     if (it.thumbBlob) { urls.set(key, URL.createObjectURL(it.thumbBlob)); return urls.get(key); }
     return it.thumbUrl || "";
   };
+  const rotOf = (it) => ((it.rot || 0) % 360 + 360) % 360;
+  // Turn a grid/circle picture by the memory's rotation (90/270 swap the picture's sides).
+  function applyRot(el, it) {
+    const r = rotOf(it);
+    el.style.rotate = r ? r + "deg" : "";
+    el.classList.toggle("side", r === 90 || r === 270);
+  }
   const sortItems = () => items.sort((a, b) => b.createdAt - a.createdAt);
 
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
@@ -222,9 +229,11 @@
         items.find((i) => i.studio === s && i.type === "image");
       if (pick && pick.type === "image") {
         av.style.backgroundImage = `url("${thumbFor(pick) || urlFor(pick)}")`;
+        av.style.rotate = rotOf(pick) ? rotOf(pick) + "deg" : "";
         av.textContent = "";
       } else {
         av.style.backgroundImage = "";
+        av.style.rotate = "";
         av.textContent = s === "emma" ? "👩🏻" : "👨🏻";
       }
     }
@@ -251,7 +260,7 @@
   // Tiles are kept and reused between renders, so a like or a change from the
   // other phone only touches the tiles that changed (no reload, no flicker).
   const tileCache = new Map(); // id -> { sig, el }
-  const tileSig = (it) => JSON.stringify([thumbFor(it) || urlFor(it), it.type, it.filter, it.stickers, it.caption, it.createdAt, !!it.pending]);
+  const tileSig = (it) => JSON.stringify([thumbFor(it) || urlFor(it), it.type, it.filter, it.stickers, it.caption, it.createdAt, !!it.pending, rotOf(it)]);
 
   function setLike(el, fav) {
     const like = el.querySelector(".like");
@@ -295,6 +304,7 @@
       m.src = urlFor(it);
     }
     m.style.filter = filterCss(it.filter);
+    applyRot(m, it);
     thumb.prepend(m);
     if (it.stickers.length) {
       const layer = document.createElement("div");
@@ -509,6 +519,7 @@
       img.loading = "lazy";
       img.alt = "";
       img.src = thumbFor(it) || urlFor(it);
+      if (rotOf(it)) img.style.rotate = rotOf(it) + "deg";
       b.appendChild(img);
       b.onclick = () => setAvatar(s, it.id);
       grid.appendChild(b);
@@ -689,13 +700,20 @@
     m.style.filter = filterCss(editing.filter);
     // Size the media explicitly so the frame and sticker positions line up exactly
     const nw = m.naturalWidth || m.videoWidth, nh = m.naturalHeight || m.videoHeight;
+    const r = rotOf(editing), side = r === 90 || r === 270;
+    const box = $("#mediaBox");
+    box.dataset.rot = r;
     if (nw && nh) {
       const maxW = Math.min(window.innerWidth * 0.82, 520);
       const maxH = Math.max(180, window.innerHeight - 470);
-      const k = Math.min(maxW / nw, maxH / nh);
+      const dw = side ? nh : nw, dh = side ? nw : nh; // size on screen after turning
+      const k = Math.min(maxW / dw, maxH / dh);
+      box.style.width = Math.round(dw * k) + "px";
+      box.style.height = Math.round(dh * k) + "px";
       m.style.width = Math.round(nw * k) + "px";
       m.style.height = Math.round(nh * k) + "px";
     }
+    m.style.rotate = r ? r + "deg" : "";
     $("#captionView").textContent = editing.caption;
     $("#favBtn").textContent = editing.fav ? "💗" : "🤍";
     $$("#frameOpts .opt").forEach((b) => b.classList.toggle("active", b.dataset.id === editing.frame));
@@ -787,11 +805,20 @@
     void b.offsetWidth;
     b.classList.add("go");
   }
+  $("#rotBtn").onclick = () => {
+    if (!editing) return;
+    editing.rot = (rotOf(editing) + 90) % 360;
+    paintEditor();
+  };
   $("#fsBtn").onclick = async () => {
     const m = $("#mediaBox").querySelector("img,video");
     if (!m) return;
     try {
-      if (m.tagName === "VIDEO") {
+      const box = $("#mediaBox");
+      if (m.tagName === "VIDEO" && rotOf(editing) && box.requestFullscreen) {
+        await box.requestFullscreen(); // keeps the turned video turned
+        m.play().catch(() => {});
+      } else if (m.tagName === "VIDEO") {
         if (m.requestFullscreen) await m.requestFullscreen();
         else if (m.webkitEnterFullscreen) m.webkitEnterFullscreen(); // iPhone
         else if (m.webkitRequestFullscreen) m.webkitRequestFullscreen();
@@ -807,7 +834,8 @@
     }
   };
   // a tap on a full-screen photo closes it
-  $("#mediaBox").addEventListener("click", () => {
+  $("#mediaBox").addEventListener("click", (e) => {
+    if (e.target.tagName === "VIDEO") return; // video taps belong to its controls
     if (document.fullscreenElement === $("#mediaBox")) document.exitFullscreen().catch(() => {});
   });
   $("#mediaBox").addEventListener("dblclick", (e) => {
@@ -902,7 +930,9 @@
     }).finally(() => setTimeout(() => URL.revokeObjectURL(srcUrl), 1000));
     try { await document.fonts.load('700 40px "Gaegu"'); } catch {}
     const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-    const W = Math.round(img.naturalWidth * scale), H = Math.round(img.naturalHeight * scale);
+    const iw = Math.round(img.naturalWidth * scale), ih = Math.round(img.naturalHeight * scale);
+    const rot = rotOf(it), side = rot === 90 || rot === 270;
+    const W = side ? ih : iw, H = side ? iw : ih; // picture size after turning
     const u = W / 100;
     const cs = getComputedStyle(document.documentElement);
     const pink = cs.getPropertyValue("--pink").trim(), pinkDeep = cs.getPropertyValue("--pink-deep").trim(), pinkSoft = cs.getPropertyValue("--pink-soft").trim();
@@ -936,7 +966,9 @@
     x.save();
     if (radius) { x.beginPath(); x.roundRect(pad.l, pad.t, W, H, radius); x.clip(); }
     x.filter = filterCss(it.filter);
-    x.drawImage(img, pad.l, pad.t, W, H);
+    x.translate(pad.l + W / 2, pad.t + H / 2);
+    x.rotate((rot * Math.PI) / 180);
+    x.drawImage(img, -iw / 2, -ih / 2, iw, ih);
     x.restore();
     if (it.frame === "heart") { x.lineWidth = 1.2 * u; x.strokeStyle = pink; x.beginPath(); x.roundRect(pad.l, pad.t, W, H, radius); x.stroke(); }
     for (const s of it.stickers) {

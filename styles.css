@@ -157,7 +157,8 @@ input { font: inherit; color: inherit; }
   touch-action: none; user-select: none; -webkit-user-select: none;
 }
 .media-box { position: relative; overflow: hidden; }
-.media-box img, .media-box video { display: block; max-width: min(82vw, 520px); max-height: max(180px, calc(100vh - 470px)); object-fit: contain; }
+.media-box { min-width: 120px; min-height: 120px; }
+.media-box img, .media-box video { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: block; max-width: none; max-height: none; object-fit: contain; transition: rotate .25s ease; }
 .stage { width: fit-content; }
 .stickers { position: absolute; inset: 0; pointer-events: none; }
 .stk {
@@ -344,5 +345,12 @@ input { font: inherit; color: inherit; }
 .bar-btns { display: flex; align-items: center; gap: 2px; }
 #fsBtn { font-size: 22px; font-weight: 700; }
 .media-box:fullscreen { display: grid; place-items: center; background: #000; }
-.media-box:fullscreen img, .media-box:fullscreen video { width: 100% !important; height: 100% !important; max-width: none; max-height: none; object-fit: contain; }
+.media-box:fullscreen { width: 100vw !important; height: 100vh !important; }
+.media-box:fullscreen img, .media-box:fullscreen video { width: 100vw !important; height: 100vh !important; }
+.media-box:fullscreen[data-rot="90"] img, .media-box:fullscreen[data-rot="90"] video,
+.media-box:fullscreen[data-rot="270"] img, .media-box:fullscreen[data-rot="270"] video { width: 100vh !important; height: 100vw !important; }
 .media-box:fullscreen .stickers { display: none; }
+
+/* turned pictures in the grid: swap sides so they still fill the card */
+.tile .thumb > img.side, .tile .thumb > video.side { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 133.34%; height: 75%; }
+#rotBtn { font-size: 22px; font-weight: 700; }
