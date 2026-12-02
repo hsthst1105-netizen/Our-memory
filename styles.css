@@ -261,3 +261,26 @@ input { font: inherit; color: inherit; }
 .ao-ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: var(--pink-soft); flex: none; }
 .cancel-wide { width: 100%; margin-top: 10px; }
 .version { text-align: center; font-size: 11px; opacity: .7; margin-top: 4px; }
+
+/* shared space */
+.top-btns { display: flex; align-items: center; gap: 4px; }
+.cloud-pill { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 700;
+  background: #fff; border: 1.5px solid var(--line); color: var(--ink-soft); }
+.cloud-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: #c9b8be; }
+.cloud-pill.on { color: var(--pink-deep); border-color: var(--pink); }
+.cloud-pill.on .dot { background: #3fbf6b; box-shadow: 0 0 0 3px rgba(63,191,107,.2); }
+.cloud-pill.wait .dot { background: #f5a524; }
+.cl-step { display: flex; flex-direction: column; gap: 10px; }
+.cl-box { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 16px; background: var(--cream); border: 1.5px solid var(--line); }
+.cl-box.center { align-items: center; text-align: center; }
+.cl-box .mini { align-self: flex-start; }
+.cl-box.center .mini { align-self: center; }
+.code-in { text-transform: uppercase; letter-spacing: 2px; font-family: var(--font); font-size: 18px; text-align: center; }
+.cl-code { font-family: var(--cute); font-size: 34px; font-weight: 700; letter-spacing: 3px; color: var(--pink-deep); user-select: all; }
+.cl-status { font-size: 14px; font-weight: 700; }
+.linkish { font-size: 13px; color: var(--ink-soft); text-decoration: underline; align-self: flex-start; padding: 4px 0; }
+.spread { justify-content: space-between; }
+.cl-err { color: #e5484d; font-size: 13px; font-weight: 700; margin: 8px 0 0; }
+.tile .up { position: absolute; inset: auto 0 0 0; height: 5px; background: rgba(255,255,255,.6); z-index: 3; }
+.tile .up i { display: block; height: 100%; background: var(--pink-deep); transition: width .2s; }
+.tile.pending .thumb > img, .tile.pending .thumb > video { opacity: .6; }

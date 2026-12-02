@@ -1,9 +1,9 @@
 // Cache the app shell so it opens offline (photos live in IndexedDB).
 // Always ask the server for the newest files first (bypassing the browser's
 // HTTP cache), and fall back to the saved copy only when offline.
-const VERSION = "2026.12.02-4";
+const VERSION = "2026.12.02-5";
 const CACHE = "our-memory-" + VERSION;
-const SHELL = ["./", "index.html", "styles.css", "app.js", "icon.svg", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
+const SHELL = ["./", "index.html", "styles.css", "app.js", "cloud.js", "firebase-config.js", "icon.svg", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) =>
   e.waitUntil(
@@ -21,7 +21,18 @@ self.addEventListener("activate", (e) =>
 );
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== location.origin || url.pathname.includes("/media/")) return;
+  if (e.request.method !== "GET") return;
+  // Firebase SDK files are versioned and never change: keep them for offline use.
+  if (url.host === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/")) {
+    e.respondWith(
+      caches.match(e.request).then((hit) => hit || fetch(e.request).then((r) => {
+        if (r.ok) { const copy = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copy)); }
+        return r;
+      }))
+    );
+    return;
+  }
+  if (url.origin !== location.origin || url.pathname.includes("/media/")) return;
   const fresh = new Request(e.request.url, { cache: "no-cache", credentials: "same-origin" });
   e.respondWith(
     fetch(fresh)

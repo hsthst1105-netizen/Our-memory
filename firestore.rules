@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// Our Memory — only the two people in a space can see or change it.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isMember(spaceId) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/spaces/$(spaceId)).data.members;
+    }
+
+    // Each person's own profile: which space they belong to.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /spaces/{spaceId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() && request.resource.data.members == [request.auth.uid];
+      allow update: if signedIn() && (
+        // members change settings, never the member list
+        (request.auth.uid in resource.data.members &&
+          request.resource.data.members == resource.data.members) ||
+        // the partner joins with the code: only adds themself, at most 2 people
+        (!(request.auth.uid in resource.data.members) &&
+          resource.data.members.size() < 2 &&
+          request.resource.data.members == resource.data.members.concat([request.auth.uid]) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members']))
+      );
+      allow delete: if false;
+
+      match /items/{itemId} {
+        allow read, write: if isMember(spaceId);
+      }
+    }
+  }
+}

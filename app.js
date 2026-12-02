@@ -1,6 +1,7 @@
 /* Our Memory — a couple photo studio app
- * Photos and videos are stored in this device's IndexedDB; settings in localStorage.
- * If media/manifest.json exists, its files are imported once on first launch.
+ * Local mode: photos and videos are stored in this device's IndexedDB; settings in localStorage.
+ * Shared mode (cloud.js + Firebase): both phones see the same photos, edits and settings live.
+ * If media/manifest.json exists, its files are imported once on first launch (local mode).
  */
 (() => {
   "use strict";
@@ -61,6 +62,7 @@
   }
   function saveSettings() {
     try { localStorage.setItem("om_settings", JSON.stringify(settings)); } catch {}
+    if (mode === "cloud") cloud.saveSettings(settings).catch((e) => { console.error(e); toast("Couldn't sync settings 😢"); });
   }
   let settings = loadSettings();
 
@@ -102,11 +104,18 @@
   let items = [];
   let current = "emma";
   let show = "all";
+  let mode = "local"; // "local" | "cloud"
+  let cloud = null; // cloud.js module once loaded
+  const blobCache = new Map(); // id -> Blob for files this phone already has
+  const pending = new Map(); // id -> item still uploading
   const urls = new Map();
   const urlFor = (it) => {
-    if (!urls.has(it.id)) urls.set(it.id, URL.createObjectURL(it.blob));
-    return urls.get(it.id);
+    if (urls.has(it.id)) return urls.get(it.id);
+    const b = it.blob || blobCache.get(it.id);
+    if (b) { urls.set(it.id, URL.createObjectURL(b)); return urls.get(it.id); }
+    return it.url || "";
   };
+  const sortItems = () => items.sort((a, b) => b.createdAt - a.createdAt);
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   function newItem(studio, blob, extra = {}) {
@@ -201,7 +210,8 @@
 
     for (const it of list) {
       const tile = document.createElement("button");
-      tile.className = "tile";
+      tile.className = "tile" + (it.pending ? " pending" : "");
+      tile.dataset.id = it.id;
       tile.innerHTML = `<span class="tape"></span><div class="thumb"></div><span class="tcap"></span>`;
       const thumb = tile.querySelector(".thumb");
       let m;
@@ -234,7 +244,13 @@
       }
       if (it.fav) { const f = document.createElement("span"); f.className = "fav-dot"; f.textContent = "💗"; thumb.appendChild(f); }
       tile.querySelector(".tcap").textContent = it.caption || fmtDate(it.createdAt);
-      tile.onclick = () => openViewer(it.id);
+      if (it.pending) {
+        const bar = document.createElement("span");
+        bar.className = "up";
+        bar.innerHTML = `<i style="width:${Math.round((it.progress || 0) * 100)}%"></i>`;
+        thumb.appendChild(bar);
+      }
+      tile.onclick = () => (it.pending ? toast("Still uploading… ⏫") : openViewer(it.id));
       grid.appendChild(tile);
     }
   }
@@ -277,6 +293,7 @@
     e.target.value = "";
     const files = picked.map(asMedia).filter(Boolean);
     if (picked.length && !files.length) { toast("Only photos and videos can be added 🙏"); return; }
+    if (mode === "cloud") return cloudAdd(files);
     let n = 0;
     for (const f of files) {
       // use the photo's own date when the phone provides it
@@ -343,6 +360,7 @@
       box.appendChild(b);
     }
     $("#installField").hidden = !!standalone();
+    $("#fileShareField").hidden = mode === "cloud";
     $("#installNote").hidden = true;
     progress("");
     $("#settings").hidden = false;
@@ -521,12 +539,18 @@
     })
   );
 
+  async function persist(it) {
+    if (mode === "cloud") await cloud.saveItem(it);
+    else await idb.put(it);
+  }
+
   async function commit(patch = {}) {
     Object.assign(editing, patch);
     const idx = items.findIndex((i) => i.id === editing.id);
     if (idx < 0) return;
     items[idx] = { ...editing, stickers: editing.stickers.map((s) => ({ ...s })) };
-    await idb.put(items[idx]);
+    try { await persist(items[idx]); }
+    catch (e) { console.error(e); toast("Couldn't save the change 😢"); }
   }
 
   $("#viewer").querySelector("[data-close]").onclick = closeViewer;
@@ -541,7 +565,10 @@
   $("#deleteBtn").onclick = async () => {
     if (!confirm("Delete this memory? This can't be undone 🥲")) return;
     const id = editing.id;
-    await idb.del(id);
+    try {
+      if (mode === "cloud") await cloud.deleteItem(editing);
+      else await idb.del(id);
+    } catch (e) { console.error(e); toast("Couldn't delete 😢"); return; }
     items = items.filter((i) => i.id !== id);
     if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
     for (const s of STUDIOS) if (settings.avatar[s] === id) settings.avatar[s] = null;
@@ -563,10 +590,18 @@
   };
   $("#downloadBtn").onclick = async () => {
     try {
-      const blob = editing.type === "image" ? await exportImage(editing) : editing.blob;
+      const it = editing;
+      const src = await sourceBlob(it);
+      if (!src) {
+        // Couldn't fetch the file from the cloud directly: open it so it can be saved by long-press.
+        window.open(it.url, "_blank");
+        toast("Opened the original. Long-press it to save 📥");
+        return;
+      }
+      const blob = it.type === "image" ? await exportImage(it, src) : src;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `our-memory-${fmtDate(editing.createdAt)}.${editing.type === "image" ? "jpg" : (editing.blob.type.split("/")[1] || "mp4")}`;
+      a.download = `our-memory-${fmtDate(it.createdAt)}.${it.type === "image" ? "jpg" : ((src.type || it.mime || "").split("/")[1] || "mp4")}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (e) {
@@ -576,13 +611,22 @@
   };
 
   // Flatten the decorated photo into a single image
-  async function exportImage(it) {
+  async function sourceBlob(it) {
+    const b = it.blob || blobCache.get(it.id);
+    if (b) return b;
+    if (mode !== "cloud") return null;
+    try { const got = await cloud.fetchBlob(it); blobCache.set(it.id, got); return got; }
+    catch (e) { console.warn("direct download blocked", e); return null; }
+  }
+
+  async function exportImage(it, src) {
+    const srcUrl = URL.createObjectURL(src);
     const img = await new Promise((res, rej) => {
       const i = new Image();
       i.onload = () => res(i);
       i.onerror = rej;
-      i.src = urlFor(it);
-    });
+      i.src = srcUrl;
+    }).finally(() => setTimeout(() => URL.revokeObjectURL(srcUrl), 1000));
     try { await document.fonts.load('700 40px "Gaegu"'); } catch {}
     const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
     const W = Math.round(img.naturalWidth * scale), H = Math.round(img.naturalHeight * scale);
@@ -749,6 +793,250 @@
     note.hidden = false;
   };
 
+  // ---------- shared space (Firebase) ----------
+  let me = null; // signed-in user
+  let space = null; // space document
+  let stopWatch = null;
+  let cloudReady = false;
+
+  function updatePill() {
+    const b = $("#cloudBtn");
+    if (!cloud) { b.hidden = true; return; }
+    b.hidden = false;
+    const both = mode === "cloud" && space && (space.members || []).length >= 2;
+    b.classList.toggle("on", !!both);
+    b.classList.toggle("wait", mode === "cloud" && !both);
+    $("#cloudLabel").textContent = mode !== "cloud" ? "Share" : both ? "Shared" : "Waiting";
+  }
+
+  async function enterCloud() {
+    if (stopWatch) stopWatch();
+    mode = "cloud";
+    items = [...pending.values()];
+    space = null;
+    render();
+    updatePill();
+    stopWatch = cloud.watch({
+      onItems(list) {
+        const ids = new Set(list.map((m) => m.id));
+        for (const id of ids) pending.delete(id);
+        items = [...list, ...[...pending.values()]];
+        sortItems();
+        if (editing && !ids.has(editing.id)) { closeViewer(); toast("That memory was deleted"); }
+        render();
+        if (!$("#cloud").hidden) refreshCloud();
+      },
+      onSpace(data) {
+        if (!data) return;
+        space = data;
+        if (data.settings) {
+          const s = data.settings;
+          settings = {
+            ...DEFAULT_SETTINGS, ...s,
+            studioName: { ...DEFAULT_SETTINGS.studioName, ...(s.studioName || {}) },
+            personName: { ...DEFAULT_SETTINGS.personName, ...(s.personName || {}) },
+            avatar: { ...DEFAULT_SETTINGS.avatar, ...(s.avatar || {}) },
+          };
+          try { localStorage.setItem("om_settings", JSON.stringify(settings)); } catch {}
+          if ($("#settings").hidden) applyTheme();
+          renderHeader();
+        }
+        updatePill();
+        if (!$("#cloud").hidden) refreshCloud();
+      },
+      onError(e) {
+        console.error(e);
+        toast(/permission/.test(e.code || "") ? "No access to this space anymore" : "Lost connection to the shared space");
+      },
+    });
+  }
+
+  async function exitCloud() {
+    if (stopWatch) { stopWatch(); stopWatch = null; }
+    if (mode !== "cloud") { updatePill(); return; }
+    mode = "local";
+    space = null;
+    settings = loadSettings();
+    applyTheme();
+    try { items = await idb.all(); sortItems(); } catch { items = []; }
+    render();
+    updatePill();
+  }
+
+  // Make big photos smaller before uploading (saves data and storage).
+  async function shrink(f) {
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type) || f.size < 1.5e6) return f;
+    try {
+      const bmp = await createImageBitmap(f);
+      const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k);
+      c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close();
+      const b = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.88));
+      return b && b.size < f.size ? new File([b], f.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg", lastModified: f.lastModified }) : f;
+    } catch {
+      return f;
+    }
+  }
+
+  function setTileProgress(id, p) {
+    const bar = document.querySelector(`.tile[data-id="${id}"] .up i`);
+    if (bar) bar.style.width = Math.round(p * 100) + "%";
+  }
+
+  // Upload items one after another; each shows on both phones as soon as it's done.
+  async function uploadQueue(list, label) {
+    let ok = 0;
+    for (const [n, { item, blob }] of list.entries()) {
+      if (mode !== "cloud") break;
+      const p = { ...item, blob: undefined, pending: true, progress: 0, mime: blob.type };
+      blobCache.set(item.id, blob);
+      pending.set(item.id, p);
+      if (!items.some((i) => i.id === item.id)) { items.push(p); sortItems(); }
+      renderGrid();
+      const status = `${label} ${n + 1} / ${list.length}…`;
+      clProgress(status);
+      toast(status);
+      try {
+        await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); });
+        ok++;
+      } catch (e) {
+        console.error(e);
+        pending.delete(item.id);
+        items = items.filter((i) => i.id !== item.id || !i.pending);
+        renderGrid();
+        toast("Upload failed 😢 " + (cloud.authMessage(e) || ""));
+      }
+    }
+    clProgress(ok ? `Uploaded ${ok} 💕` : "");
+    if (ok) toast(`Shared ${ok} ${ok === 1 ? "memory" : "memories"} 💕`);
+    return ok;
+  }
+
+  async function cloudAdd(files) {
+    const list = [];
+    let n = 0;
+    for (const f of files) {
+      const blob = await shrink(f);
+      const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
+      const item = newItem(current, blob, { createdAt: when + n++ / 1000 });
+      delete item.blob;
+      list.push({ item, blob });
+    }
+    await uploadQueue(list, "Uploading");
+  }
+
+  // ----- the shared space window -----
+  const clErr = (msg) => { const e = $("#clErr"); e.hidden = !msg; e.textContent = msg || ""; };
+  const clProgress = (msg) => { const p = $("#clProgress"); if (p) { p.hidden = !msg; p.textContent = msg || ""; } };
+  const showStep = (s) => $$(".cl-step").forEach((x) => (x.hidden = x.dataset.step !== s));
+
+  async function localOnly() {
+    let local = [];
+    try { local = await idb.all(); } catch {}
+    const have = new Set(items.map((i) => i.id));
+    return local.filter((i) => !have.has(i.id));
+  }
+
+  async function refreshCloud() {
+    $$(".cl-me").forEach((x) => (x.textContent = me ? me.email : ""));
+    if (!cloudReady) return showStep("loading");
+    if (!me) return showStep("signin");
+    if (mode !== "cloud") return showStep("space");
+    showStep("ready");
+    const code = cloud.currentSpace();
+    $("#clCodeView").textContent = cloud.prettyCode(code);
+    const n = (space && space.members ? space.members.length : 1);
+    $("#clStatus").textContent = n >= 2 ? "💞 You're both connected" : "⏳ Waiting for your partner to join with this code";
+    const extra = await localOnly();
+    $("#clMigrate").hidden = !extra.length;
+    $("#clMigrateNote").textContent = `${extra.length} memories are saved only on this phone. Upload them so you both can see them.`;
+  }
+
+  function openCloud() {
+    clErr("");
+    $("#cloud").hidden = false;
+    refreshCloud();
+  }
+  $("#cloudBtn").onclick = openCloud;
+
+  async function busyRun(btn, fn) {
+    clErr("");
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "…";
+    try { await fn(); }
+    catch (e) { console.error(e); clErr(cloud.authMessage(e)); }
+    finally { btn.disabled = false; btn.textContent = label; }
+  }
+  const creds = () => {
+    const email = $("#clEmail").value, pw = $("#clPw").value;
+    if (!email || !pw) throw { message: "Enter your email and a password" };
+    return [email, pw];
+  };
+  $("#clSignIn").onclick = (e) => busyRun(e.currentTarget, () => cloud.signIn(...creds()));
+  $("#clSignUp").onclick = (e) => busyRun(e.currentTarget, () => cloud.signUp(...creds()));
+  $("#clReset").onclick = (e) => busyRun(e.currentTarget, async () => {
+    if (!$("#clEmail").value) throw { message: "Type your email first" };
+    await cloud.resetPassword($("#clEmail").value);
+    clErr("");
+    toast("Password reset email sent 📧");
+  });
+  $("#clCreate").onclick = (e) => busyRun(e.currentTarget, async () => {
+    await cloud.createSpace(settings);
+    await enterCloud();
+    refreshCloud();
+    toast("Your space is ready 💞");
+  });
+  $("#clJoin").onclick = (e) => busyRun(e.currentTarget, async () => {
+    await cloud.joinSpace($("#clCode").value);
+    await enterCloud();
+    refreshCloud();
+    toast("Connected 💞");
+  });
+  $("#clShareCode").onclick = async () => {
+    const link = location.origin + location.pathname;
+    const text = `Join me on Our Memory 💗\n1. Open ${link}\n2. Tap "Share" at the top and create an account\n3. Enter our code: ${cloud.prettyCode(cloud.currentSpace())}`;
+    try {
+      if (navigator.share) { await navigator.share({ text }); return; }
+    } catch (e) { if (e.name === "AbortError") return; }
+    try { await navigator.clipboard.writeText(text); toast("Copied. Paste it to your partner 📋"); }
+    catch { prompt("Copy this and send it:", text); }
+  };
+  $("#clUpload").onclick = (e) => busyRun(e.currentTarget, async () => {
+    const extra = await localOnly();
+    const list = extra.map(({ blob, ...item }) => ({ item, blob }));
+    $("#clMigrate").hidden = true;
+    await uploadQueue(list, "Uploading");
+    refreshCloud();
+  });
+  $("#clLeave").onclick = (e) => {
+    if (!confirm("Stop using the shared space on this phone? Nothing is deleted, and you can join again with the code.")) return;
+    busyRun(e.currentTarget, async () => { await cloud.leaveSpace(); await exitCloud(); refreshCloud(); });
+  };
+  $$("[data-signout]").forEach((b) => (b.onclick = () => busyRun(b, () => cloud.signOut())));
+
+  async function startCloud() {
+    try {
+      const mod = await import("./cloud.js");
+      if (!mod.enabled) return;
+      cloud = mod;
+      updatePill();
+      await cloud.init(async ({ user, spaceId }) => {
+        me = user;
+        cloudReady = true;
+        if (user && spaceId) await enterCloud();
+        else await exitCloud();
+        if (!$("#cloud").hidden) refreshCloud();
+      });
+    } catch (e) {
+      console.warn("shared space unavailable", e);
+      if (cloud) toast("Couldn't reach the shared space. Showing this phone's photos");
+    }
+  }
+
   // ---------- start ----------
   async function init() {
     applyTheme();
@@ -764,6 +1052,7 @@
     }
     render();
     setupUpdates();
+    startCloud();
   }
 
   // ---------- updates ----------

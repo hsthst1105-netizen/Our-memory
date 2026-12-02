@@ -1,0 +1,17 @@
+rules_version = '2';
+
+// Our Memory — photos and videos of a space are only for its two members.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /spaces/{spaceId}/media/{file} {
+      function isMember() {
+        return request.auth != null &&
+          request.auth.uid in firestore.get(/databases/(default)/documents/spaces/$(spaceId)).data.members;
+      }
+      allow read, delete: if isMember();
+      allow create, update: if isMember() &&
+        request.resource.size < 200 * 1024 * 1024 &&
+        request.resource.contentType.matches('(image|video)/.*');
+    }
+  }
+}

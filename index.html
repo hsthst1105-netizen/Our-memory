@@ -23,7 +23,10 @@
     <header class="couple">
       <div class="couple-top">
         <span class="logo">Our Memory</span>
-        <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙️</button>
+        <div class="top-btns">
+          <button class="cloud-pill" id="cloudBtn" hidden><span class="dot"></span><span id="cloudLabel">Share</span></button>
+          <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙️</button>
+        </div>
       </div>
       <div class="pair">
         <button class="person" data-studio="emma">
@@ -153,8 +156,8 @@
       </div>
       <label class="field"><span>The day we started</span><input type="date" id="setStart" /></label>
       <div class="field"><span>Theme color</span><div class="themes" id="themes"></div></div>
-      <div class="field">
-        <span>Share memories 💌</span>
+      <div class="field" id="fileShareField">
+        <span>Share by file 💌</span>
         <p class="note">Photos live only on this phone. Export them as one file, send it to your partner, and they tap <b>Import</b>.</p>
         <div class="share-row">
           <button class="mini ghost" id="exportBtn">📤 Export all</button>
@@ -167,11 +170,68 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-4</p>
+      <p class="note version">App version 2026.12.02-5</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
       </div>
+    </div>
+  </div>
+
+  <!-- shared space -->
+  <div class="modal" id="cloud" hidden>
+    <div class="card">
+      <h2>Our shared space ☁️</h2>
+
+      <div class="cl-step" data-step="loading"><p class="note">Connecting…</p></div>
+
+      <div class="cl-step" data-step="signin" hidden>
+        <p class="note">Sign in so you both see the same photos, right away, on both phones.</p>
+        <label class="field"><span>Email</span><input type="email" id="clEmail" autocomplete="email" /></label>
+        <label class="field"><span>Password (6+ characters)</span><input type="password" id="clPw" autocomplete="current-password" /></label>
+        <div class="share-row">
+          <button class="mini primary" id="clSignIn">Sign in</button>
+          <button class="mini ghost" id="clSignUp">Create account</button>
+        </div>
+        <button class="linkish" id="clReset">Forgot password?</button>
+      </div>
+
+      <div class="cl-step" data-step="space" hidden>
+        <p class="note">Signed in as <b class="cl-me"></b></p>
+        <div class="cl-box">
+          <b>First one of you?</b>
+          <p class="note">Create your space and send the code to your partner.</p>
+          <button class="mini primary" id="clCreate">Create our space 💞</button>
+        </div>
+        <div class="cl-box">
+          <b>Got a code?</b>
+          <input class="text-in code-in" id="clCode" placeholder="ABCDE-FGHJK" maxlength="11" autocapitalize="characters" />
+          <button class="mini primary" id="clJoin">Join</button>
+        </div>
+        <button class="linkish" data-signout>Sign out</button>
+      </div>
+
+      <div class="cl-step" data-step="ready" hidden>
+        <p class="note">Signed in as <b class="cl-me"></b></p>
+        <div class="cl-box center">
+          <span class="cl-status" id="clStatus"></span>
+          <div class="cl-code" id="clCodeView"></div>
+          <button class="mini ghost" id="clShareCode">📨 Send code to partner</button>
+        </div>
+        <div class="cl-box" id="clMigrate" hidden>
+          <b>Photos only on this phone</b>
+          <p class="note" id="clMigrateNote"></p>
+          <button class="mini primary" id="clUpload">⏫ Upload them to our space</button>
+        </div>
+        <div class="progress" id="clProgress" hidden></div>
+        <div class="share-row spread">
+          <button class="linkish" id="clLeave">Leave space on this phone</button>
+          <button class="linkish" data-signout>Sign out</button>
+        </div>
+      </div>
+
+      <p class="cl-err" id="clErr" hidden></p>
+      <div class="card-actions"><button class="mini ghost" data-close>Close</button></div>
     </div>
   </div>
 
