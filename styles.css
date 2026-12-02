@@ -332,3 +332,10 @@ input { font: inherit; color: inherit; }
 .c-time { font-family: var(--cute); font-size: 22px; font-weight: 700; color: var(--ink); line-height: 1.1; white-space: nowrap; }
 .c-day { font-size: 11px; color: var(--ink-soft); }
 .c-gap { font-size: 11px; font-weight: 700; color: var(--pink-deep); padding: 3px 7px; border-radius: 999px; background: var(--pink-soft); white-space: nowrap; }
+
+/* previews fade in instead of popping */
+.tile .thumb > img, .tile .thumb > video { opacity: 0; transition: opacity .25s ease; }
+.tile .thumb > img.ld, .tile .thumb > video.ld { opacity: 1; }
+.tile .thumb { background: linear-gradient(110deg, var(--pink-soft) 30%, #fff 50%, var(--pink-soft) 70%) 0 0 / 300% 100%; animation: shimmer 1.4s linear infinite; }
+.tile .thumb:has(> .ld) { animation: none; background: var(--pink-soft); }
+@keyframes shimmer { to { background-position: -150% 0; } }

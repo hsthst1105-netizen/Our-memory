@@ -97,6 +97,7 @@
     all: () => tx("items", "readonly", (s) => s.getAll()),
     put: (item) => tx("items", "readwrite", (s) => s.put(item)),
     del: (id) => tx("items", "readwrite", (s) => s.delete(id)),
+    get: (id) => tx("items", "readonly", (s) => s.get(id)),
     getKV: (k) => tx("kv", "readonly", (s) => s.get(k)),
     setKV: (k, v) => tx("kv", "readwrite", (s) => s.put(v, k)),
   };
@@ -118,7 +119,49 @@
     if (b) { urls.set(it.id, URL.createObjectURL(b)); return urls.get(it.id); }
     return it.url || "";
   };
+  // Small preview for the grid, profile circles and while the original loads.
+  const thumbFor = (it) => {
+    const key = it.id + "#t";
+    if (urls.has(key)) return urls.get(key);
+    if (it.thumbBlob) { urls.set(key, URL.createObjectURL(it.thumbBlob)); return urls.get(key); }
+    return it.thumbUrl || "";
+  };
   const sortItems = () => items.sort((a, b) => b.createdAt - a.createdAt);
+
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+  // Make a ~640px JPEG preview from a photo, or from a frame of a video.
+  async function makeThumb(blob, max = 640) {
+    let cleanup = () => {};
+    try {
+      let src, w, h;
+      if ((blob.type || "").startsWith("video")) {
+        const v = document.createElement("video");
+        const u = URL.createObjectURL(blob);
+        v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = u;
+        cleanup = () => { URL.revokeObjectURL(u); v.removeAttribute("src"); v.load(); };
+        await withTimeout(new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; }), 10000);
+        const t = Math.min(0.5, (v.duration || 1) / 2);
+        if (t > 0.05) { v.currentTime = t; await withTimeout(new Promise((res) => (v.onseeked = res)), 6000); }
+        src = v; w = v.videoWidth; h = v.videoHeight;
+      } else {
+        src = await createImageBitmap(blob);
+        w = src.width; h = src.height;
+        cleanup = () => src.close();
+      }
+      if (!w || !h) return null;
+      const k = Math.min(1, max / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.round(w * k);
+      c.height = Math.round(h * k);
+      c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+      return await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
+    } catch (e) {
+      console.warn("no preview", e);
+      return null;
+    } finally {
+      cleanup();
+    }
+  }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
   function newItem(studio, blob, extra = {}) {
@@ -178,7 +221,7 @@
         items.find((i) => i.id === settings.avatar[s]) ||
         items.find((i) => i.studio === s && i.type === "image");
       if (pick && pick.type === "image") {
-        av.style.backgroundImage = `url("${urlFor(pick)}")`;
+        av.style.backgroundImage = `url("${thumbFor(pick) || urlFor(pick)}")`;
         av.textContent = "";
       } else {
         av.style.backgroundImage = "";
@@ -208,7 +251,7 @@
   // Tiles are kept and reused between renders, so a like or a change from the
   // other phone only touches the tiles that changed (no reload, no flicker).
   const tileCache = new Map(); // id -> { sig, el }
-  const tileSig = (it) => JSON.stringify([urlFor(it), it.type, it.filter, it.stickers, it.caption, it.createdAt, !!it.pending]);
+  const tileSig = (it) => JSON.stringify([thumbFor(it) || urlFor(it), it.type, it.filter, it.stickers, it.caption, it.createdAt, !!it.pending]);
 
   function setLike(el, fav) {
     const like = el.querySelector(".like");
@@ -228,17 +271,27 @@
     tile.innerHTML = `<span class="tape"></span><div class="thumb"></div><span class="tcap"></span>`;
     const thumb = tile.querySelector(".thumb");
     let m;
+    const prev = thumbFor(it);
     if (it.type === "video") {
+      const b = document.createElement("span"); b.className = "badge"; b.textContent = "▶ Video";
+      thumb.appendChild(b);
+    }
+    if (prev) {
+      m = document.createElement("img");
+      m.loading = "lazy"; m.decoding = "async"; m.alt = it.caption || "Memory photo";
+      m.onload = () => m.classList.add("ld");
+      m.src = prev;
+    } else if (it.type === "video") {
       m = document.createElement("video");
+      m.onloadeddata = () => m.classList.add("ld");
       m.src = urlFor(it) + "#t=0.5";
       m.muted = true; m.playsInline = true; m.preload = "metadata";
       tile.addEventListener("mouseenter", () => m.play().catch(() => {}));
       tile.addEventListener("mouseleave", () => m.pause());
-      const b = document.createElement("span"); b.className = "badge"; b.textContent = "▶ Video";
-      thumb.appendChild(b);
     } else {
       m = document.createElement("img");
-      m.loading = "lazy"; m.alt = it.caption || "Memory photo";
+      m.loading = "lazy"; m.decoding = "async"; m.alt = it.caption || "Memory photo";
+      m.onload = () => m.classList.add("ld");
       m.src = urlFor(it);
     }
     m.style.filter = filterCss(it.filter);
@@ -409,6 +462,8 @@
       // use the photo's own date when the phone provides it
       const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
       const it = newItem(studio, f, { createdAt: when + ids.length / 1000 });
+      const t = await makeThumb(f);
+      if (t) it.thumbBlob = t;
       try { await idb.put(it); items.push(it); ids.push(it.id); }
       catch (err) { console.error(err); toast("Not enough storage space 😢"); break; }
     }
@@ -453,7 +508,7 @@
       const img = document.createElement("img");
       img.loading = "lazy";
       img.alt = "";
-      img.src = urlFor(it);
+      img.src = thumbFor(it) || urlFor(it);
       b.appendChild(img);
       b.onclick = () => setAvatar(s, it.id);
       grid.appendChild(b);
@@ -591,7 +646,19 @@
       m.alt = "";
       m.draggable = false;
     }
-    m.src = urlFor(it);
+    const full = urlFor(it), prev = thumbFor(it);
+    const local = !!(it.blob || blobCache.get(it.id));
+    if (it.type === "video") {
+      if (prev) m.poster = prev;
+      m.src = full;
+    } else if (prev && !local) {
+      m.src = prev; // shows instantly, sharp version follows
+      const hi = new Image();
+      hi.onload = () => { if (editing && editing.id === it.id && m.isConnected) m.src = full; };
+      hi.src = full;
+    } else {
+      m.src = full;
+    }
     box.prepend(m);
     $("#viewerDate").textContent = fmtDate(it.createdAt);
     $("#captionIn").value = it.caption;
@@ -923,6 +990,7 @@
         sortItems();
         if (editing && !ids.has(editing.id)) { closeViewer(); toast("That memory was deleted"); }
         render();
+        scheduleBackfill();
         if (!$("#cloud").hidden) refreshCloud();
       },
       onSpace(data) {
@@ -959,6 +1027,7 @@
     applyTheme();
     try { items = await idb.all(); sortItems(); } catch { items = []; }
     render();
+    scheduleBackfill();
     updatePill();
   }
 
@@ -990,7 +1059,7 @@
     const done = [];
     for (const [n, { item, blob }] of list.entries()) {
       if (mode !== "cloud") break;
-      const p = { ...item, blob: undefined, pending: true, progress: 0, mime: blob.type };
+      const p = { ...item, blob: undefined, thumbBlob: undefined, pending: true, progress: 0, mime: blob.type };
       blobCache.set(item.id, blob);
       pending.set(item.id, p);
       if (!items.some((i) => i.id === item.id)) { items.push(p); sortItems(); }
@@ -999,7 +1068,8 @@
       clProgress(status);
       toast(status);
       try {
-        await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); });
+        const t = item.thumbBlob || (await makeThumb(blob));
+        await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); }, t);
         done.push(item.id);
       } catch (e) {
         console.error(e);
@@ -1014,6 +1084,42 @@
     if (ok) toast(`Shared ${ok} ${ok === 1 ? "memory" : "memories"} 💕`);
     return done;
   }
+
+  // Give older memories a preview, one at a time in the background.
+  const thumbTried = new Set();
+  let thumbRunning = false;
+  async function backfillThumbs() {
+    if (thumbRunning) return;
+    thumbRunning = true;
+    try {
+      for (;;) {
+        const it = items.find((i) => !i.pending && !thumbTried.has(i.id) && (mode === "cloud" ? !i.thumbUrl : !i.thumbBlob && i.blob));
+        if (!it) break;
+        thumbTried.add(it.id);
+        let src = it.blob || blobCache.get(it.id);
+        if (!src) { try { const l = await idb.get(it.id); src = l && l.blob; } catch {} }
+        if (!src && mode === "cloud") { try { src = await cloud.fetchBlob(it); } catch { src = null; } }
+        if (!src) continue;
+        const t = await makeThumb(src);
+        if (!t) continue;
+        try {
+          if (mode === "cloud") {
+            const meta = await cloud.uploadThumb(it.id, t);
+            await cloud.setThumb(it.id, meta);
+          } else {
+            it.thumbBlob = t;
+            await idb.put(it);
+            renderGrid();
+            renderHeader();
+          }
+        } catch (e) { console.warn("preview not saved", e); }
+      }
+    } finally {
+      thumbRunning = false;
+    }
+  }
+  let backfillTimer = 0;
+  const scheduleBackfill = () => { clearTimeout(backfillTimer); backfillTimer = setTimeout(backfillThumbs, 1500); };
 
   async function cloudAdd(files, studio = current) {
     const list = [];
@@ -1153,6 +1259,7 @@
     render();
     setupUpdates();
     startCloud();
+    scheduleBackfill();
   }
 
   // ---------- updates ----------

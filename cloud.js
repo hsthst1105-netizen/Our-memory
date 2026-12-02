@@ -129,7 +129,7 @@ export function watch({ onItems, onSpace, onError }) {
   return () => { u1(); u2(); };
 }
 
-const META = ["studio", "type", "mime", "size", "createdAt", "caption", "frame", "filter", "stickers", "fav", "path", "url", "by"];
+const META = ["studio", "type", "mime", "size", "createdAt", "caption", "frame", "filter", "stickers", "fav", "path", "url", "by", "thumbUrl", "thumbPath"];
 function metaOf(it) {
   const m = {};
   for (const k of META) if (it[k] !== undefined) m[k] = it[k];
@@ -141,8 +141,27 @@ export function itemExists(id) {
   return F.getDoc(F.doc(db, "spaces", spaceId, "items", id)).then((d) => d.exists());
 }
 
+// Small preview picture shown in the grid (the original is only loaded when opened).
+export async function uploadThumb(id, thumb) {
+  const thumbPath = `spaces/${spaceId}/media/${id}_t`;
+  const r = S.ref(st, thumbPath);
+  await S.uploadBytes(r, thumb, { contentType: "image/jpeg", cacheControl: "public,max-age=31536000" });
+  return { thumbPath, thumbUrl: await S.getDownloadURL(r) };
+}
+
+// Add a preview to a memory that was uploaded before previews existed.
+export const setThumb = (id, t) =>
+  F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { thumbUrl: t.thumbUrl, thumbPath: t.thumbPath });
+
 // Upload the media file, then publish the item so it appears for both of us.
-export function upload(it, blob, onProgress) {
+export async function upload(it, blob, onProgress, thumb) {
+  let t = null;
+  if (thumb) t = await uploadThumb(it.id, thumb).catch((e) => { console.warn("thumb upload failed", e); return null; });
+  if (t) it = { ...it, ...t };
+  return uploadMain(it, blob, onProgress);
+}
+
+function uploadMain(it, blob, onProgress) {
   const path = `spaces/${spaceId}/media/${it.id}`;
   const r = S.ref(st, path);
   return new Promise((resolve, reject) => {
@@ -171,6 +190,7 @@ export const saveItem = (it) =>
 export async function deleteItem(it) {
   await F.deleteDoc(F.doc(db, "spaces", spaceId, "items", it.id));
   if (it.path) await S.deleteObject(S.ref(st, it.path)).catch(() => {});
+  if (it.thumbPath) await S.deleteObject(S.ref(st, it.thumbPath)).catch(() => {});
 }
 
 // Fetch the original file through the SDK (used for "Save" on photos from the other phone).
