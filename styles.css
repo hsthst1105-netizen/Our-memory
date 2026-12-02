@@ -322,3 +322,13 @@ input { font: inherit; color: inherit; }
 
 .tile.shown { animation: none; }
 .tile .like.quiet { animation: none; }
+
+/* two clocks */
+.clocks { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 12px; }
+.clock { flex: 1; max-width: 170px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 8px 6px; border-radius: 16px; background: rgba(255,255,255,.75); border: 1.5px solid var(--line); }
+.clock.night { background: #f1edf7; border-color: #ded6ee; }
+.c-city { font-size: 12px; font-weight: 700; color: var(--ink-soft); }
+.c-time { font-family: var(--cute); font-size: 22px; font-weight: 700; color: var(--ink); line-height: 1.1; white-space: nowrap; }
+.c-day { font-size: 11px; color: var(--ink-soft); }
+.c-gap { font-size: 11px; font-weight: 700; color: var(--pink-deep); padding: 3px 7px; border-radius: 999px; background: var(--pink-soft); white-space: nowrap; }

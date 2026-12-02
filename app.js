@@ -311,6 +311,38 @@
 
   function render() { renderHeader(); renderGrid(); }
 
+  // ---------- two clocks (Agadir · Seoul) ----------
+  // Agadir uses "UTC": Morocco has been on permanent GMT since 20 Sep 2026, and phones
+  // with older time zone data would still show "Africa/Casablanca" an hour ahead.
+  function zoned(tz, d) {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", hourCycle: "h23" })
+        .formatToParts(d).map((p) => [p.type, p.value])
+    );
+    return { y: +parts.year, mo: +parts.month, d: +parts.day, h: +parts.hour, m: +parts.minute };
+  }
+  const moodOf = (h) => (h >= 22 || h < 6 ? "🌙" : h < 11 ? "🌅" : h < 18 ? "☀️" : "🌆");
+  function renderClocks() {
+    const now = new Date();
+    const zs = $$("#clocks .clock").map((el) => {
+      const tz = el.dataset.tz;
+      const z = zoned(tz, now);
+      el.querySelector(".c-time").textContent =
+        new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "2-digit" }).format(now) + " " + moodOf(z.h);
+      el.querySelector(".c-day").textContent =
+        new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short", month: "short", day: "numeric" }).format(now);
+      el.classList.toggle("night", z.h >= 22 || z.h < 6);
+      return z;
+    });
+    // hours between the two places (from their wall clocks)
+    const asUTC = (z) => Date.UTC(z.y, z.mo - 1, z.d, z.h, z.m);
+    const diff = Math.round((asUTC(zs[1]) - asUTC(zs[0])) / 36e5);
+    $("#clocks .c-gap").textContent = diff ? `${Math.abs(diff)}h` : "same time";
+  }
+  renderClocks();
+  setInterval(renderClocks, 20000);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") renderClocks(); });
+
   // ---------- likes / sort ----------
   async function toggleLike(id) {
     const it = items.find((i) => i.id === id);
