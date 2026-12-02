@@ -652,6 +652,9 @@
     if (it.type === "video") {
       m = document.createElement("video");
       m.controls = true; m.playsInline = true; m.loop = true; m.autoplay = true;
+      // the app's own ⛶ button is used instead of the browser's full screen
+      m.setAttribute("controlslist", "nofullscreen noremoteplayback");
+      m.disablePictureInPicture = true;
     } else {
       m = document.createElement("img");
       m.alt = "";
@@ -678,14 +681,14 @@
     $("#moveBtn").textContent = "↔ Move";
     $("#avatarBtn").hidden = it.type !== "image" || !PEOPLE.includes(it.studio);
     // videos can always go full screen; photos only where the browser allows it (not iPhone)
-    $("#fsBtn").hidden = !(it.type === "video" || document.fullscreenEnabled || document.webkitFullscreenEnabled);
+    $("#fsBtn").hidden = false;
     $("#viewer").hidden = false;
     document.body.style.overflow = "hidden";
     paintEditor();
   }
 
   function closeViewer() {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    exitFull();
     $("#viewer").hidden = true;
     document.body.style.overflow = "";
     $("#mediaBox").querySelectorAll("video").forEach((v) => v.pause());
@@ -773,7 +776,7 @@
   $("#stickerRot").oninput = (e) => { if (selSticker >= 0) { editing.stickers[selSticker].r = +e.target.value; paintEditor(); } };
   $("#stickerDel").onclick = () => { if (selSticker >= 0) { editing.stickers.splice(selSticker, 1); selSticker = -1; paintEditor(); } };
   $("#captionIn").oninput = (e) => { editing.caption = e.target.value; paintEditor(); };
-  window.addEventListener("resize", () => paintEditor());
+  window.addEventListener("resize", () => { if (!isFull()) paintEditor(); });
   $("#mediaBox").addEventListener("load", () => paintEditor(), true);
   $("#mediaBox").addEventListener("loadedmetadata", () => paintEditor(), true);
 
@@ -810,33 +813,28 @@
     editing.rot = (rotOf(editing) + 90) % 360;
     paintEditor();
   };
-  $("#fsBtn").onclick = async () => {
-    const m = $("#mediaBox").querySelector("img,video");
-    if (!m) return;
-    try {
-      const box = $("#mediaBox");
-      if (m.tagName === "VIDEO" && rotOf(editing) && box.requestFullscreen) {
-        await box.requestFullscreen(); // keeps the turned video turned
-        m.play().catch(() => {});
-      } else if (m.tagName === "VIDEO") {
-        if (m.requestFullscreen) await m.requestFullscreen();
-        else if (m.webkitEnterFullscreen) m.webkitEnterFullscreen(); // iPhone
-        else if (m.webkitRequestFullscreen) m.webkitRequestFullscreen();
-        m.play().catch(() => {});
-      } else {
-        const box = $("#mediaBox");
-        if (box.requestFullscreen) await box.requestFullscreen();
-        else if (box.webkitRequestFullscreen) box.webkitRequestFullscreen();
-      }
-    } catch (e) {
-      console.warn(e);
-      toast("Full screen isn't available here 😢");
-    }
-  };
-  // a tap on a full-screen photo closes it
+  // Full screen made inside the app (no browser full screen, so no "swipe down to exit" message).
+  const isFull = () => $("#viewer").classList.contains("full");
+  function enterFull() {
+    if (!editing) return;
+    $("#viewer").classList.add("full");
+    $("#fsClose").hidden = false;
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#000000");
+    const v = $("#mediaBox video");
+    if (v) v.play().catch(() => {});
+  }
+  function exitFull() {
+    if (!isFull()) return;
+    $("#viewer").classList.remove("full");
+    $("#fsClose").hidden = true;
+    applyTheme();
+    paintEditor();
+  }
+  $("#fsBtn").onclick = enterFull;
+  $("#fsClose").onclick = exitFull;
+  // a tap on a full-screen photo also closes it (video taps belong to its controls)
   $("#mediaBox").addEventListener("click", (e) => {
-    if (e.target.tagName === "VIDEO") return; // video taps belong to its controls
-    if (document.fullscreenElement === $("#mediaBox")) document.exitFullscreen().catch(() => {});
+    if (isFull() && e.target.tagName !== "VIDEO") exitFull();
   });
   $("#mediaBox").addEventListener("dblclick", (e) => {
     if (e.target.closest(".stk") || !editing || editing.type === "video") return;
@@ -993,6 +991,7 @@
 
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
+    if (isFull()) { exitFull(); return; }
     if (!$("#viewer").hidden) closeViewer();
     $$(".modal").forEach((m) => (m.hidden = true));
   });

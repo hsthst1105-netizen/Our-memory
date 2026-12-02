@@ -344,23 +344,29 @@ input { font: inherit; color: inherit; }
 /* full screen */
 .bar-btns { display: flex; align-items: center; gap: 2px; }
 #fsBtn { font-size: 22px; font-weight: 700; }
-.media-box:fullscreen { display: grid; place-items: center; background: #000; }
-.media-box:fullscreen { width: 100vw !important; height: 100vh !important; }
-.media-box:fullscreen img, .media-box:fullscreen video { width: 100vw !important; height: 100vh !important; }
-.media-box:fullscreen[data-rot="90"] img, .media-box:fullscreen[data-rot="90"] video,
-.media-box:fullscreen[data-rot="270"] img, .media-box:fullscreen[data-rot="270"] video { width: 100vh !important; height: 100vw !important; }
-.media-box:fullscreen .stickers { display: none; }
+
 
 /* turned pictures in the grid: swap sides so they still fill the card */
 .tile .thumb > img.side, .tile .thumb > video.side { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: 133.34%; height: 75%; }
 #rotBtn { font-size: 22px; font-weight: 700; }
 
-/* a video in its own full screen must drop the centering shift used inside the card */
-.media-box video:fullscreen, .media-box img:fullscreen {
-  position: static !important; translate: none !important; rotate: none !important;
-  width: 100% !important; height: 100% !important; object-fit: contain; background: #000;
+/* full screen inside the app */
+#viewer.full .media-box {
+  position: fixed !important; inset: 0; z-index: 50;
+  width: 100vw !important; height: 100vh !important; height: 100dvh !important;
+  background: #000; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
 }
-.media-box video:-webkit-full-screen {
-  position: static !important; translate: none !important; rotate: none !important;
-  width: 100% !important; height: 100% !important; object-fit: contain; background: #000;
+#viewer.full .media-box img, #viewer.full .media-box video {
+  width: 100vw !important; height: 100vh !important; height: 100dvh !important; object-fit: contain;
+}
+#viewer.full .media-box[data-rot="90"] img, #viewer.full .media-box[data-rot="90"] video,
+#viewer.full .media-box[data-rot="270"] img, #viewer.full .media-box[data-rot="270"] video {
+  width: 100vh !important; width: 100dvh !important; height: 100vw !important;
+}
+#viewer.full .stickers { display: none; }
+.fs-close {
+  position: fixed; z-index: 60; left: 14px; top: calc(14px + env(safe-area-inset-top));
+  width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center;
+  font-size: 22px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55);
+  border: 1.5px solid rgba(255,255,255,.4); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
