@@ -208,7 +208,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-22</p>
+      <p class="note version">App version 2026.12.02-23</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -439,6 +439,35 @@
         <button class="mini primary" id="renameSave">Rename</button>
       </div>
     </div>
+  </div>
+
+  <!-- iPhone: install helper -->
+  <div class="ios-help" id="iosHelp" hidden>
+    <div class="ih-card">
+      <button class="ih-x" id="ihLater" aria-label="Later">✕</button>
+      <div class="ih-head"><img src="icons/icon-192.png" alt="" /><div><b>Get the Our Memory app</b><small>Install it on your home screen 💗</small></div></div>
+
+      <div id="ihSafari">
+        <ol class="ih-steps">
+          <li><span class="ih-n">1</span>Tap <span class="ih-key"><svg viewBox="0 0 26 30" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2v17M7 8l6-6 6 6"/><path d="M8 13H4v15h18V13h-4"/></svg></span> in the bar below<small>On newer iPhones: tap <span class="ih-key">⋯</span> first, then <b>Share</b></small></li>
+          <li><span class="ih-n">2</span>Scroll down, tap <span class="ih-key">⊞ Add to Home Screen</span></li>
+          <li><span class="ih-n">3</span>Tap <span class="ih-key blue">Add</span> at the top right</li>
+        </ol>
+        <p class="ih-note">No “Add to Home Screen”? You're still inside another app. Tap <span class="ih-key">🧭</span> or <span class="ih-key">⋯</span> → <b>Open in Safari</b>, or copy the link:</p>
+        <button class="ih-copy" data-copy>📋 Copy link</button>
+      </div>
+
+      <div id="ihInApp" hidden>
+        <p class="ih-big">This page is open inside another app.<br /><b>Open it in Safari</b> to install 💗</p>
+        <button class="mini primary ih-wide" id="ihOpenSafari">🧭 Open in Safari</button>
+        <ol class="ih-steps" id="ihInAppSteps">
+          <li><span class="ih-n">1</span>Tap <span class="ih-key">📋 Copy link</span> below</li>
+          <li><span class="ih-n">2</span>Open <b>Safari</b>, tap the address bar, <b>Paste and Go</b></li>
+        </ol>
+        <button class="ih-copy" data-copy>📋 Copy link</button>
+      </div>
+    </div>
+    <div class="ih-arrow" id="ihArrow">⬇</div>
   </div>
 
   <div class="toast" id="toast"></div>

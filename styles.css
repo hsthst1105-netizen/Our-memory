@@ -563,3 +563,26 @@ input { font: inherit; color: inherit; }
 .sv-r-name { font-weight: 700; color: var(--pink-deep); font-size: 13px; }
 .sv-r-text { font-size: 15px; word-break: break-word; }
 .sv-r-ago { font-size: 12px; color: var(--ink-soft); }
+
+/* iPhone install helper */
+.ios-help { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  padding: 12px 12px calc(10px + env(safe-area-inset-bottom)); background: rgba(74,59,64,.45); animation: fade .25s; }
+.ih-card { position: relative; width: min(440px, 100%); background: #fff; border-radius: 26px; padding: 18px 18px 16px; box-shadow: 0 20px 50px rgba(0,0,0,.25); animation: up .3s ease; }
+.ih-x { position: absolute; right: 12px; top: 12px; width: 34px; height: 34px; border-radius: 50%; color: var(--ink-soft); background: var(--cream); }
+.ih-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; padding-right: 36px; }
+.ih-head img { width: 54px; height: 54px; border-radius: 14px; box-shadow: 0 4px 10px rgba(0,0,0,.12); }
+.ih-head b { display: block; font-size: 18px; }
+.ih-head small { color: var(--ink-soft); font-size: 13px; }
+.ih-steps { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 10px; }
+.ih-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; line-height: 1.5; }
+.ih-steps li small { flex-basis: 100%; padding-left: 36px; font-size: 13px; color: var(--ink-soft); font-weight: 500; }
+.ih-n { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--pink-deep); color: #fff; font-size: 14px; font-weight: 800; }
+.ih-key { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 9px; background: #f2f2f7; color: #1a73e8; font-weight: 700; font-size: 14px; }
+.ih-key svg { width: 15px; height: 18px; }
+.ih-key.blue { color: #1a73e8; }
+.ih-note { font-size: 12.5px; color: var(--ink-soft); line-height: 1.6; margin: 4px 0 8px; }
+.ih-copy { width: 100%; padding: 11px; border-radius: 14px; font-weight: 700; color: var(--pink-deep); background: var(--pink-soft); }
+.ih-big { font-size: 16px; line-height: 1.5; margin: 0 0 12px; text-align: center; }
+.ih-wide { width: 100%; margin-bottom: 12px; padding: 14px; font-size: 16px; }
+.ih-arrow { margin-top: 6px; font-size: 34px; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); animation: bob 1s ease-in-out infinite; }
+@keyframes bob { 50% { transform: translateY(8px); } }

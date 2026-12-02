@@ -1101,6 +1101,37 @@
   // ---------- install ----------
   let installEvt = null;
   const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+
+  // iPhone/iPad: there is no install button, so walk the person through it in the app itself.
+  const APP_URL = "https://hsthst1105-netizen.github.io/Our-memory/";
+  function iosInstallHelp(force) {
+    const ua = navigator.userAgent;
+    const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (!ios || standalone()) return false;
+    let later = false;
+    try { later = sessionStorage.getItem("om_ih_later") === "1"; } catch {}
+    if (later && !force) return false;
+    // in-app browsers (KakaoTalk, Instagram, Facebook, LINE, NAVER…) can't add to the home screen
+    const inApp = /KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(inapp|DaumApps|Snapchat|musical_ly|TikTok|WhatsApp/i.test(ua) || !/Safari\//.test(ua);
+    const kakao = /KAKAOTALK/i.test(ua);
+    $("#ihSafari").hidden = inApp;
+    $("#ihInApp").hidden = !inApp;
+    $("#ihOpenSafari").hidden = !kakao;
+    $("#ihArrow").hidden = inApp;
+    $("#iosHelp").hidden = false;
+    return true;
+  }
+  $("#ihLater").onclick = () => {
+    $("#iosHelp").hidden = true;
+    try { sessionStorage.setItem("om_ih_later", "1"); } catch {}
+  };
+  $("#ihOpenSafari").onclick = () => { location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(APP_URL); };
+  $$("#iosHelp [data-copy]").forEach((b) =>
+    (b.onclick = async () => {
+      try { await navigator.clipboard.writeText(APP_URL); b.textContent = "✅ Copied! Now paste it in Safari"; }
+      catch { prompt("Copy this link and open it in Safari:", APP_URL); }
+    })
+  );
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
   window.addEventListener("appinstalled", () => { installEvt = null; toast("Installed 🎉"); });
   $("#installBtn").onclick = async () => {
@@ -1111,6 +1142,7 @@
       installEvt = null;
       return;
     }
+    if (iosInstallHelp(true)) { $("#settings").hidden = true; return; }
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     note.innerHTML = ios
       ? "In <b>Safari</b>, tap the Share button <b>⬆︎</b>, then <b>Add to Home Screen</b>."
@@ -2488,6 +2520,7 @@
     }
     render();
     setupUpdates();
+    setTimeout(() => iosInstallHelp(false), 1200);
     startCloud();
     scheduleBackfill();
     cleanupStories();
