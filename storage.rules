@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Our Memory — photos and videos of a space are only for its two members.
+// Our Memory: photos and videos of a space are only for its two members.
 service firebase.storage {
   match /b/{bucket}/o {
     match /spaces/{spaceId}/media/{file} {

@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Our Memory — only the two people in a space can see or change it.
+// Our Memory: only the two people in a space can see or change it.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
