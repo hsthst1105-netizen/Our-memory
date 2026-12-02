@@ -104,6 +104,9 @@
 
   // ---------- state ----------
   let items = [];
+  let stories = []; // 24-hour stories, kept apart from the studios
+  const DAY = 24 * 3600 * 1000;
+  const isStory = (i) => i && i.kind === "story";
   let current = "emma";
   let show = "all";
   let sortBy = "new"; // "new" | "old" | "liked"
@@ -237,6 +240,7 @@
         av.textContent = s === "emma" ? "👩🏻" : "👨🏻";
       }
     }
+    renderRings();
     $("#studioTitle").textContent = settings.studioName[current];
     $$(".tab").forEach((t) => t.classList.toggle("active", t.dataset.studio === current));
 
@@ -493,7 +497,12 @@
   $$(".tab").forEach((b) => (b.onclick = () => switchStudio(b.dataset.studio)));
   $("#heartBtn").onclick = () => switchStudio("together");
   $$(".person").forEach((b) =>
-    (b.onclick = (e) => (e.target.closest(".avatar-wrap") ? openAvatarPicker(b.dataset.studio) : switchStudio(b.dataset.studio)))
+    (b.onclick = (e) => {
+      const s = b.dataset.studio;
+      if (e.target.closest(".add-story")) return addStoryFor(s);
+      if (e.target.closest(".avatar-wrap")) return tapCircle(s);
+      switchStudio(s);
+    })
   );
 
   // ---------- profile photo ----------
@@ -502,6 +511,7 @@
     settings.avatar[s] = id;
     saveSettings();
     renderHeader();
+    paintProfileChoices();
     $("#avatarPicker").hidden = true;
     toast(id ? "Profile photo changed 💗" : "Using the newest photo ✨");
   }
@@ -583,6 +593,7 @@
       };
       box.appendChild(b);
     }
+    paintProfileChoices();
     $("#installField").hidden = !!standalone();
     $("#installNote").hidden = true;
     $("#settings").hidden = false;
@@ -1131,7 +1142,10 @@
     render();
     updatePill();
     stopWatch = cloud.watch({
-      onItems(list) {
+      onItems(all) {
+        stories = all.filter(isStory);
+        refreshOpenStory();
+        const list = all.filter((i) => !isStory(i));
         const ids = new Set(list.map((m) => m.id));
         for (const id of ids) pending.delete(id);
         items = [...list, ...[...pending.values()]];
@@ -1139,6 +1153,7 @@
         if (editing && !ids.has(editing.id)) { closeViewer(); toast("That memory was deleted"); }
         render();
         scheduleBackfill();
+        cleanupStories();
         if (!$("#cloud").hidden) refreshCloud();
       },
       onSpace(data) {
@@ -1173,7 +1188,7 @@
     space = null;
     settings = loadSettings();
     applyTheme();
-    try { items = await idb.all(); sortItems(); } catch { items = []; }
+    try { const all = await idb.all(); items = all.filter((i) => !isStory(i)); stories = all.filter(isStory); sortItems(); } catch { items = []; stories = []; }
     render();
     scheduleBackfill();
     updatePill();
@@ -1289,7 +1304,7 @@
 
   async function localOnly() {
     let local = [];
-    try { local = await idb.all(); } catch {}
+    try { local = (await idb.all()).filter((i) => !isStory(i)); } catch {}
     const have = new Set(items.map((i) => i.id));
     return local.filter((i) => !have.has(i.id));
   }
@@ -1391,6 +1406,336 @@
     }
   }
 
+  // ---------- profile photos & "who am I" (Settings) ----------
+  function profilePick(s) {
+    return items.find((i) => i.id === settings.avatar[s]) || items.find((i) => i.studio === s && i.type === "image");
+  }
+  function paintCircle(el, s) {
+    const pick = profilePick(s);
+    if (pick && pick.type === "image") {
+      el.style.backgroundImage = `url("${thumbFor(pick) || urlFor(pick)}")`;
+      el.style.rotate = rotOf(pick) ? rotOf(pick) + "deg" : "";
+      el.textContent = "";
+    } else {
+      el.style.backgroundImage = "";
+      el.style.rotate = "";
+      el.textContent = s === "emma" ? "👩🏻" : "👨🏻";
+    }
+  }
+  function paintProfileChoices() {
+    for (const s of PEOPLE) {
+      paintCircle($("#pp-" + s), s);
+      $("#pp-name-" + s).textContent = settings.personName[s];
+      $("#me-" + s).textContent = settings.personName[s];
+      $("#me-" + s).classList.toggle("active", iAm === s);
+    }
+  }
+  $$("[data-pp]").forEach((b) => (b.onclick = () => openAvatarPicker(b.dataset.pp)));
+
+  let iAm = null; // which person uses this phone (not the login)
+  try { const v = localStorage.getItem("om_me"); if (PEOPLE.includes(v)) iAm = v; } catch {}
+  function setMe(s) {
+    iAm = s;
+    try { localStorage.setItem("om_me", s); } catch {}
+    paintProfileChoices();
+    renderRings();
+  }
+  $$("[data-me]").forEach((b) => (b.onclick = () => setMe(b.dataset.me)));
+  let whoNext = null;
+  function askWho(then) {
+    for (const s of PEOPLE) { paintCircle($("#who-" + s), s); $("#who-name-" + s).textContent = settings.personName[s]; }
+    whoNext = then;
+    $("#whoSheet").hidden = false;
+  }
+  $$("[data-who]").forEach((b) =>
+    (b.onclick = () => {
+      $("#whoSheet").hidden = true;
+      setMe(b.dataset.who);
+      const f = whoNext; whoNext = null;
+      if (f) f(b.dataset.who);
+    })
+  );
+
+  // ---------- stories ----------
+  const liveStories = (s) =>
+    stories.filter((x) => x.person === s && Date.now() - x.createdAt < DAY && !x.pending).sort((a, b) => a.createdAt - b.createdAt);
+  let seenIds = new Set();
+  try { seenIds = new Set(JSON.parse(localStorage.getItem("om_seen") || "[]")); } catch {}
+  const myUid = () => (mode === "cloud" && cloud && cloud.currentUser() ? cloud.currentUser().uid : null);
+  const seenByMe = (x) => seenIds.has(x.id) || (myUid() && (x.seenBy || []).includes(myUid()));
+  function rememberSeen(x) {
+    if (seenByMe(x)) return;
+    seenIds.add(x.id);
+    const alive = new Set(stories.map((y) => y.id));
+    try { localStorage.setItem("om_seen", JSON.stringify([...seenIds].filter((id) => alive.has(id)))); } catch {}
+    if (mode === "cloud") cloud.markSeen(x.id).catch(() => {});
+  }
+  let postingFor = null; // person whose story is uploading
+  function renderRings() {
+    for (const s of PEOPLE) {
+      const ring = $("#ring-" + s);
+      if (!ring) continue;
+      const live = liveStories(s);
+      ring.classList.toggle("story-new", live.length > 0 && live.some((x) => !seenByMe(x)));
+      ring.classList.toggle("story-seen", live.length > 0 && live.every(seenByMe));
+      ring.classList.toggle("story-up", postingFor === s);
+      ring.classList.toggle("mine", !iAm || iAm === s);
+    }
+  }
+  setInterval(() => { renderRings(); cleanupStories(); }, 60000);
+
+  function tapCircle(s) {
+    if (liveStories(s).length) return openStories(s);
+    if (!iAm || iAm === s) return addStoryFor(s);
+    toast(`${settings.personName[s]} has no story right now 🌙`);
+  }
+  function addStoryFor(s) {
+    if (!iAm) return askWho((who) => { if (who === s) addStoryFor(s); else toast(`You can add stories to your own circle 💗`); });
+    if (iAm !== s) { toast(`You can add stories to your own circle 💗`); return; }
+    $("#storyInput").click();
+  }
+
+  let composeFile = null;
+  $("#storyInput").onchange = (e) => {
+    const f = asMedia(e.target.files[0] || new File([], "x"));
+    e.target.value = "";
+    if (!f) { toast("Please choose a photo or video 🙏"); return; }
+    composeFile = f;
+    const box = $("#composeMedia");
+    box.innerHTML = "";
+    const u = URL.createObjectURL(f);
+    const m = document.createElement(f.type.startsWith("video") ? "video" : "img");
+    if (m.tagName === "VIDEO") { m.muted = true; m.loop = true; m.autoplay = true; m.playsInline = true; }
+    m.src = u;
+    box.appendChild(m);
+    $("#storyCompose").hidden = false;
+  };
+  $("#composeShare").onclick = async () => {
+    const f = composeFile;
+    if (!f || !iAm) return;
+    $("#storyCompose").hidden = true;
+    $("#composeMedia").innerHTML = "";
+    composeFile = null;
+    await postStory(f, iAm);
+  };
+
+  async function postStory(f, person) {
+    const blob = await shrink(f);
+    const st = newItem("story", blob, { kind: "story", person, createdAt: Date.now() });
+    postingFor = person;
+    renderRings();
+    toast("Posting your story… ✨");
+    try {
+      if (mode === "cloud") {
+        delete st.blob;
+        blobCache.set(st.id, blob);
+        const t = await makeThumb(blob);
+        await cloud.upload(st, blob, null, t);
+      } else {
+        await idb.put(st);
+        stories.push(st);
+      }
+      toast("Your story is up for 24 hours 💗");
+    } catch (e) {
+      console.error(e);
+      toast("Couldn't post the story 😢");
+    } finally {
+      postingFor = null;
+      renderRings();
+    }
+  }
+
+  // My own stories older than a day are removed for good.
+  async function cleanupStories() {
+    const old = stories.filter((x) => Date.now() - x.createdAt >= DAY && (mode !== "cloud" || x.by === myUid()));
+    for (const x of old) {
+      try {
+        if (mode === "cloud") await cloud.deleteItem(x);
+        else { await idb.del(x.id); stories = stories.filter((y) => y.id !== x.id); }
+      } catch {}
+    }
+  }
+
+  // ----- viewer -----
+  const SV = { person: null, list: [], idx: 0, elapsed: 0, last: 0, paused: false, ready: false, raf: 0, held: false };
+  const PHOTO_MS = 5000;
+  const agoText = (t) => {
+    const m = Math.max(1, Math.round((Date.now() - t) / 60000));
+    return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`;
+  };
+
+  function openStories(s) {
+    const list = liveStories(s);
+    if (!list.length) return;
+    SV.person = s;
+    SV.list = list;
+    const firstNew = list.findIndex((x) => !seenByMe(x));
+    SV.idx = firstNew >= 0 ? firstNew : 0;
+    $("#storyViewer").hidden = false;
+    document.body.style.overflow = "hidden";
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#000000");
+    paintCircle($("#svAv"), s);
+    $("#svName").textContent = settings.personName[s];
+    showStory();
+    cancelAnimationFrame(SV.raf);
+    SV.last = performance.now();
+    SV.raf = requestAnimationFrame(loop);
+  }
+
+  function closeStories() {
+    cancelAnimationFrame(SV.raf);
+    const v = $("#svMedia video");
+    if (v) v.pause();
+    $("#svMedia").innerHTML = "";
+    $("#storyViewer").hidden = true;
+    $("#svInner").style.transform = "";
+    document.body.style.overflow = "";
+    applyTheme();
+    renderRings();
+  }
+
+  function showStory() {
+    const x = SV.list[SV.idx];
+    SV.elapsed = 0;
+    SV.ready = false;
+    SV.paused = false;
+    const bars = $("#svBars");
+    bars.innerHTML = SV.list.map((_, i) => `<span class="sv-bar"><i style="width:${i < SV.idx ? 100 : 0}%"></i></span>`).join("");
+    $("#svAgo").textContent = agoText(x.createdAt);
+    const mine = mode === "cloud" ? x.by === myUid() : iAm === x.person;
+    $("#svDel").hidden = !mine;
+    paintSeen();
+
+    const box = $("#svMedia");
+    box.innerHTML = "";
+    const src = urlFor(x);
+    let m;
+    if (x.type === "video") {
+      m = document.createElement("video");
+      m.playsInline = true; m.autoplay = true; m.muted = false;
+      if (thumbFor(x)) m.poster = thumbFor(x);
+      m.onloadeddata = () => { SV.ready = true; };
+      m.onended = () => nextStory();
+      m.src = src;
+      m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
+    } else {
+      m = document.createElement("img");
+      m.alt = "";
+      m.draggable = false;
+      m.onload = () => { SV.ready = true; };
+      m.onerror = () => { SV.ready = true; };
+      m.src = src;
+    }
+    box.appendChild(m);
+    rememberSeen(x);
+  }
+
+  function loop(now) {
+    const dt = now - SV.last;
+    SV.last = now;
+    if (!$("#storyViewer").hidden) {
+      const x = SV.list[SV.idx];
+      const v = $("#svMedia video");
+      let p = 0;
+      if (x && x.type === "video" && v) p = v.duration ? v.currentTime / v.duration : 0;
+      else if (SV.ready && !SV.paused) { SV.elapsed += dt; p = SV.elapsed / PHOTO_MS; }
+      else p = SV.elapsed / PHOTO_MS;
+      const bar = $$("#svBars .sv-bar i")[SV.idx];
+      if (bar) bar.style.width = Math.min(100, p * 100) + "%";
+      if (x && x.type !== "video" && p >= 1) nextStory();
+      SV.raf = requestAnimationFrame(loop);
+    }
+  }
+
+  // keep the open story in step with the server (e.g. partner just watched it)
+  function refreshOpenStory() {
+    if ($("#storyViewer").hidden || !SV.list.length) return;
+    const byId = new Map(stories.map((x) => [x.id, x]));
+    SV.list = SV.list.map((x) => byId.get(x.id) || x);
+    paintSeen();
+  }
+  function paintSeen() {
+    const x = SV.list[SV.idx];
+    const seen = $("#svSeen");
+    const mine = x && (mode === "cloud" ? x.by === myUid() : iAm === x.person);
+    if (!(mine && mode === "cloud")) { seen.hidden = true; return; }
+    const others = (x.seenBy || []).filter((u) => u !== myUid());
+    const other = PEOPLE.find((p) => p !== x.person);
+    seen.textContent = others.length ? `👀 Seen by ${settings.personName[other]}` : "Not seen yet";
+    seen.classList.toggle("yes", others.length > 0);
+    seen.hidden = false;
+  }
+
+  function nextStory() {
+    if (SV.idx < SV.list.length - 1) { SV.idx++; showStory(); return; }
+    // then the other person's new stories, like moving to the next circle
+    const other = PEOPLE.find((p) => p !== SV.person);
+    const next = liveStories(other);
+    if (next.length && next.some((x) => !seenByMe(x))) { openStories(other); return; }
+    closeStories();
+  }
+  function prevStory() {
+    if (SV.idx > 0) SV.idx--;
+    showStory();
+  }
+  function setPaused(on) {
+    SV.paused = on;
+    const v = $("#svMedia video");
+    if (v) on ? v.pause() : v.play().catch(() => {});
+    $("#storyViewer").classList.toggle("holding", on);
+  }
+
+  // tap left/right, hold to pause, swipe down to close
+  (() => {
+    const inner = $("#svInner");
+    let x0 = 0, y0 = 0, down = false, holdT = 0;
+    inner.addEventListener("pointerdown", (e) => {
+      if (e.target.closest(".sv-btn")) return;
+      down = true; SV.held = false; x0 = e.clientX; y0 = e.clientY;
+      holdT = setTimeout(() => { SV.held = true; setPaused(true); }, 220);
+    });
+    inner.addEventListener("pointermove", (e) => {
+      if (!down) return;
+      const dy = e.clientY - y0;
+      if (dy > 10) { clearTimeout(holdT); if (!SV.paused) setPaused(true); inner.style.transform = `translateY(${dy}px) scale(${1 - Math.min(dy, 400) / 2000})`; }
+    });
+    const up = (e) => {
+      if (!down) return;
+      down = false;
+      clearTimeout(holdT);
+      const dy = e.clientY - y0, dx = e.clientX - x0;
+      inner.style.transform = "";
+      if (dy > 100) { closeStories(); return; }
+      if (SV.held || dy > 10) { setPaused(false); return; }
+      if (Math.abs(dx) < 15) (e.clientX < window.innerWidth * 0.33 ? prevStory : nextStory)();
+      setPaused(false);
+    };
+    inner.addEventListener("pointerup", up);
+    inner.addEventListener("pointercancel", up);
+  })();
+  $("#svClose").onclick = (e) => { e.stopPropagation(); closeStories(); };
+  $("#svDel").onclick = async (e) => {
+    e.stopPropagation();
+    const x = SV.list[SV.idx];
+    setPaused(true);
+    if (!confirm("Delete this story?")) { setPaused(false); return; }
+    try {
+      if (mode === "cloud") await cloud.deleteItem(x);
+      else await idb.del(x.id);
+    } catch (err) { console.error(err); toast("Couldn't delete 😢"); setPaused(false); return; }
+    stories = stories.filter((y) => y.id !== x.id);
+    SV.list = SV.list.filter((y) => y.id !== x.id);
+    if (!SV.list.length) { closeStories(); toast("Story deleted"); return; }
+    SV.idx = Math.min(SV.idx, SV.list.length - 1);
+    showStory();
+  };
+  document.addEventListener("keydown", (e) => {
+    if ($("#storyViewer").hidden) return;
+    if (e.key === "Escape") closeStories();
+    if (e.key === "ArrowRight") nextStory();
+    if (e.key === "ArrowLeft") prevStory();
+  });
+
   // ---------- start ----------
   async function init() {
     applyTheme();
@@ -1399,7 +1744,9 @@
     renderHeader();
     try {
       await seedOnce();
-      items = (await idb.all()).sort((a, b) => b.createdAt - a.createdAt);
+      const all = await idb.all();
+      items = all.filter((i) => !isStory(i)).sort((a, b) => b.createdAt - a.createdAt);
+      stories = all.filter(isStory);
     } catch (e) {
       console.error(e);
       toast("This browser can't store photos 😢");
@@ -1408,6 +1755,7 @@
     setupUpdates();
     startCloud();
     scheduleBackfill();
+    cleanupStories();
   }
 
   // ---------- updates ----------

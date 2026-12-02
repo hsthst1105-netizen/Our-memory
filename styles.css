@@ -395,3 +395,51 @@ input { font: inherit; color: inherit; }
 #viewer.full .vc-btn { width: 42px; height: 42px; }
 #viewer.full .vc-btn svg { width: 24px; height: 24px; }
 #viewer.full .vc-time { font-size: 14px; }
+
+/* ---------- stories ---------- */
+.avatar-wrap { isolation: isolate; }
+.avatar-wrap::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; z-index: -1; opacity: 0; transition: opacity .2s; }
+.avatar-wrap.story-new::before, .avatar-wrap.story-seen::before, .avatar-wrap.story-up::before { opacity: 1; }
+.avatar-wrap.story-new::before { background: conic-gradient(from 210deg, var(--pink-deep), #ffb36b, #ffd36e, #b8a1ff, var(--pink-deep)); }
+.avatar-wrap.story-seen::before { background: #d6cbcf; }
+.avatar-wrap.story-up::before { background: conic-gradient(var(--pink-deep) 0 25%, transparent 25% 50%, var(--pink-deep) 50% 75%, transparent 75%); animation: spin 1s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+.avatar-wrap.story-new .avatar, .avatar-wrap.story-seen .avatar, .avatar-wrap.story-up .avatar { box-shadow: none; }
+.add-story { position: absolute; right: -2px; bottom: 0; width: 26px; height: 26px; border-radius: 50%; display: none; place-items: center;
+  font-size: 17px; font-weight: 700; line-height: 1; color: #fff; background: var(--pink-deep); border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+.avatar-wrap.mine .add-story { display: grid; }
+
+.pp-row, .who-row { display: flex; gap: 14px; }
+.pp, .who { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 16px; }
+.pp:hover, .who:hover { background: var(--pink-soft); }
+.pp-img { width: 64px; height: 64px; border-radius: 50%; background: var(--pink-soft) center/cover no-repeat; display: grid; place-items: center; font-size: 28px;
+  border: 3px solid #fff; box-shadow: 0 0 0 2px var(--pink); }
+.pp small { font-size: 12px; color: var(--ink); font-weight: 700; }
+.who-row { justify-content: center; margin: 10px 0; }
+.who .pp-img { width: 84px; height: 84px; }
+.who b { font-family: var(--cute); font-size: 20px; }
+
+.compose-card { width: min(380px, 100%); }
+.compose-media { border-radius: 18px; overflow: hidden; background: #000; aspect-ratio: 9/16; max-height: 52vh; margin: 0 auto; display: grid; place-items: center; }
+.compose-media img, .compose-media video { width: 100%; height: 100%; object-fit: contain; }
+
+.story { position: fixed; inset: 0; z-index: 70; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; animation: fade .2s; }
+.sv-inner { position: absolute; inset: 0; max-width: 520px; margin: 0 auto; transition: transform .15s ease; }
+.sv-media { position: absolute; inset: 0; display: grid; place-items: center; }
+.sv-media img, .sv-media video { width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; pointer-events: none; }
+.sv-top { position: absolute; left: 0; right: 0; top: 0; padding: calc(8px + env(safe-area-inset-top)) 10px 18px;
+  background: linear-gradient(to bottom, rgba(0,0,0,.55), rgba(0,0,0,0)); transition: opacity .2s; }
+.story.holding .sv-top, .story.holding .sv-seen { opacity: 0; }
+.sv-bars { display: flex; gap: 4px; }
+.sv-bar { flex: 1; height: 3px; border-radius: 3px; background: rgba(255,255,255,.35); overflow: hidden; }
+.sv-bar i { display: block; height: 100%; width: 0; background: #fff; }
+.sv-head { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: #fff; }
+.sv-av { width: 34px; height: 34px; border-radius: 50%; background: #333 center/cover no-repeat; display: grid; place-items: center; font-size: 16px; border: 1.5px solid rgba(255,255,255,.7); }
+.sv-head b { font-size: 15px; }
+.sv-ago { font-size: 13px; opacity: .75; }
+.sv-sp { flex: 1; }
+.sv-btn { width: 40px; height: 40px; border-radius: 50%; color: #fff; font-size: 20px; display: grid; place-items: center; }
+.sv-btn:active { background: rgba(255,255,255,.15); }
+.sv-seen { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); translate: -50% 0; padding: 8px 14px; border-radius: 999px;
+  font-size: 13px; font-weight: 700; color: #fff; background: rgba(0,0,0,.45); backdrop-filter: blur(6px); white-space: nowrap; transition: opacity .2s; }
+.sv-seen.yes { background: rgba(251, 111, 146, .85); }
