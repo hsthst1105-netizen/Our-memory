@@ -1519,17 +1519,30 @@
   const CAM = { stream: null, facing: "user", rec: null, chunks: [], recStart: 0, holdT: 0, tick: 0, MAX: 30000 };
   async function startStream() {
     stopStream();
-    const video = { facingMode: CAM.facing, width: { ideal: 1080 }, height: { ideal: 1920 } };
+    // the camera's own 4:3 picture = its full field of view (no cropping, which looks zoomed in)
+    const video = { facingMode: CAM.facing, aspectRatio: { ideal: 4 / 3 }, width: { ideal: 1920 } };
     try {
       CAM.stream = await navigator.mediaDevices.getUserMedia({ video, audio: true });
     } catch (e) {
       // no microphone permission: photos and silent videos still work
       CAM.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
     }
+    await setZoom1x();
     const v = $("#camView");
     v.srcObject = CAM.stream;
     v.classList.toggle("mirror", CAM.facing === "user");
     await v.play().catch(() => {});
+  }
+  // Phones that support camera zoom: use 1x (or the widest available if 1x isn't offered).
+  async function setZoom1x() {
+    const track = CAM.stream && CAM.stream.getVideoTracks()[0];
+    if (!track || !track.getCapabilities) return;
+    try {
+      const caps = track.getCapabilities();
+      if (!caps.zoom) return;
+      const z = caps.zoom.min <= 1 && caps.zoom.max >= 1 ? 1 : caps.zoom.min;
+      await track.applyConstraints({ advanced: [{ zoom: z }] });
+    } catch (e) { console.warn("zoom", e); }
   }
   function stopStream() {
     if (CAM.stream) CAM.stream.getTracks().forEach((t) => t.stop());
