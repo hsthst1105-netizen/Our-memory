@@ -34,10 +34,10 @@
           <span class="avatar-wrap" title="Change photo"><span class="avatar" id="avatar-emma"></span><span class="cam">📷</span></span>
           <span class="pname" id="pname-emma">Emma</span>
         </button>
-        <div class="heart-wrap">
+        <button class="heart-wrap" id="heartBtn" aria-label="Open our shared studio">
           <span class="beat">💗</span>
           <span class="dday" id="dday">D+?</span>
-        </div>
+        </button>
         <button class="person" data-studio="hong">
           <span class="avatar-wrap" title="Change photo"><span class="avatar" id="avatar-hong"></span><span class="cam">📷</span></span>
           <span class="pname" id="pname-hong">Hong</span>
@@ -56,6 +56,10 @@
         <span class="tab-name" id="tab-hong">Hong's Studio</span>
         <span class="count" id="count-hong">0</span>
       </button>
+      <button class="tab" data-studio="together" role="tab">
+        <span class="tab-name" id="tab-together">Together</span>
+        <span class="count" id="count-together">0</span>
+      </button>
     </nav>
 
     <section class="studio">
@@ -68,7 +72,6 @@
           <button class="chip active" data-show="all">All</button>
           <button class="chip" data-show="image">Photos</button>
           <button class="chip" data-show="video">Videos</button>
-          <button class="chip" data-show="fav">💗</button>
         </div>
       </div>
       <div class="grid" id="grid"></div>
@@ -151,6 +154,7 @@
       <h2>Our settings 💞</h2>
       <label class="field"><span>First studio name</span><input id="setStudioEmma" maxlength="20" /></label>
       <label class="field"><span>Second studio name</span><input id="setStudioHong" maxlength="20" /></label>
+      <label class="field"><span>Shared studio name</span><input id="setStudioTogether" maxlength="20" /></label>
       <div class="row2">
         <label class="field"><span>Left name</span><input id="setNameEmma" maxlength="12" /></label>
         <label class="field"><span>Right name</span><input id="setNameHong" maxlength="12" /></label>
@@ -162,7 +166,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-8</p>
+      <p class="note version">App version 2026.12.02-9</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -237,6 +241,15 @@
       </div>
       <p class="note">Or pick one of your memories:</p>
       <div class="av-grid" id="avatarGrid"></div>
+      <button class="mini ghost cancel-wide" data-close>Cancel</button>
+    </div>
+  </div>
+
+  <!-- move to another studio -->
+  <div class="modal sheet-modal" id="moveSheet" hidden>
+    <div class="card add-card">
+      <h2>Move to… ↔</h2>
+      <div id="moveOpts"></div>
       <button class="mini ghost cancel-wide" data-close>Cancel</button>
     </div>
   </div>

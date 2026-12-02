@@ -7,7 +7,8 @@
   "use strict";
 
   // ---------- constants ----------
-  const STUDIOS = ["emma", "hong"];
+  const STUDIOS = ["emma", "hong", "together"];
+  const PEOPLE = ["emma", "hong"];
   const FRAMES = [
     { id: "polaroid", label: "Polaroid" },
     { id: "heart", label: "Lovely 💗" },
@@ -38,7 +39,7 @@
 
   // ---------- settings ----------
   const DEFAULT_SETTINGS = {
-    studioName: { emma: "Emma's Studio", hong: "Hong's Studio" },
+    studioName: { emma: "Emma's Studio", hong: "Hong's Studio", together: "Together" },
     personName: { emma: "Emma", hong: "Hong" },
     avatar: { emma: null, hong: null },
     startDate: "",
@@ -165,9 +166,11 @@
 
   function renderHeader() {
     for (const s of STUDIOS) {
-      $("#pname-" + s).textContent = settings.personName[s];
       $("#tab-" + s).textContent = settings.studioName[s];
       $("#count-" + s).textContent = items.filter((i) => i.studio === s).length;
+    }
+    for (const s of PEOPLE) {
+      $("#pname-" + s).textContent = settings.personName[s];
       const av = $("#avatar-" + s);
       const pick =
         items.find((i) => i.id === settings.avatar[s]) ||
@@ -205,7 +208,6 @@
     grid.innerHTML = "";
     let list = items.filter((i) => i.studio === current);
     if (show === "image" || show === "video") list = list.filter((i) => i.type === show);
-    if (show === "fav") list = list.filter((i) => i.fav);
     $("#empty").hidden = list.length > 0;
 
     for (const it of list) {
@@ -321,6 +323,7 @@
     render();
   }
   $$(".tab").forEach((b) => (b.onclick = () => switchStudio(b.dataset.studio)));
+  $("#heartBtn").onclick = () => switchStudio("together");
   $$(".person").forEach((b) =>
     (b.onclick = (e) => (e.target.closest(".avatar-wrap") ? openAvatarPicker(b.dataset.studio) : switchStudio(b.dataset.studio)))
   );
@@ -392,6 +395,7 @@
   function openSettings() {
     $("#setStudioEmma").value = settings.studioName.emma;
     $("#setStudioHong").value = settings.studioName.hong;
+    $("#setStudioTogether").value = settings.studioName.together;
     $("#setNameEmma").value = settings.personName.emma;
     $("#setNameHong").value = settings.personName.hong;
     $("#setStart").value = settings.startDate;
@@ -419,6 +423,7 @@
     const v = (id, fb) => $(id).value.trim() || fb;
     settings.studioName.emma = v("#setStudioEmma", settings.studioName.emma);
     settings.studioName.hong = v("#setStudioHong", settings.studioName.hong);
+    settings.studioName.together = v("#setStudioTogether", settings.studioName.together);
     settings.personName.emma = v("#setNameEmma", settings.personName.emma);
     settings.personName.hong = v("#setNameHong", settings.personName.hong);
     settings.startDate = $("#setStart").value;
@@ -489,8 +494,8 @@
     $("#captionIn").value = it.caption;
     $("#downloadBtn").textContent = it.type === "video" ? "⬇ Original" : "⬇ Save";
     $("#avatarBtn").hidden = it.type !== "image";
-    const other = STUDIOS.find((s) => s !== it.studio);
-    $("#moveBtn").textContent = `↔ To ${settings.studioName[other]}`;
+    $("#moveBtn").textContent = "↔ Move";
+    $("#avatarBtn").hidden = it.type !== "image" || !PEOPLE.includes(it.studio);
     $("#viewer").hidden = false;
     document.body.style.overflow = "hidden";
     paintEditor();
@@ -624,11 +629,23 @@
     saveSettings();
     closeViewer(); render(); toast("Deleted");
   };
-  $("#moveBtn").onclick = async () => {
-    const other = STUDIOS.find((s) => s !== editing.studio);
-    await commit({ studio: other });
-    closeViewer(); render();
-    toast(`Moved to ${settings.studioName[other]}`);
+  $("#moveBtn").onclick = () => {
+    const box = $("#moveOpts");
+    box.innerHTML = "";
+    for (const s of STUDIOS.filter((x) => x !== editing.studio)) {
+      const b = document.createElement("button");
+      b.className = "add-opt";
+      b.innerHTML = `<span class="ao-ic">${s === "together" ? "💞" : "📷"}</span><span><b></b></span>`;
+      b.querySelector("b").textContent = settings.studioName[s];
+      b.onclick = async () => {
+        $("#moveSheet").hidden = true;
+        await commit({ studio: s });
+        closeViewer(); render();
+        toast(`Moved to ${settings.studioName[s]}`);
+      };
+      box.appendChild(b);
+    }
+    $("#moveSheet").hidden = false;
   };
   $("#avatarBtn").onclick = async () => {
     settings.avatar[editing.studio] = editing.id;
