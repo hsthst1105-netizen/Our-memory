@@ -129,7 +129,7 @@ export function watch({ onItems, onSpace, onError }) {
   return () => { u1(); u2(); };
 }
 
-const META = ["studio", "type", "mime", "size", "createdAt", "caption", "frame", "filter", "stickers", "fav", "path", "url", "by", "thumbUrl", "thumbPath", "rot", "kind", "person"];
+const META = ["studio", "type", "mime", "size", "createdAt", "caption", "frame", "filter", "stickers", "fav", "path", "url", "by", "thumbUrl", "thumbPath", "rot", "kind", "person", "keepFile"];
 function metaOf(it) {
   const m = {};
   for (const k of META) if (it[k] !== undefined) m[k] = it[k];
@@ -195,6 +195,13 @@ export async function deleteItem(it) {
 
 // Fetch the original file through the SDK (used for "Save" on photos from the other phone).
 export const fetchBlob = (it) => S.getBlob(S.ref(st, it.path));
+
+// A message or reaction sent to a story.
+export const addReply = (id, text) =>
+  F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { replies: F.arrayUnion({ from: user.uid, text, at: Date.now() }) });
+
+// Keep a story's file when the story expires (it was saved to a studio).
+export const keepFile = (id) => F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { keepFile: true });
 
 // Remember that I watched a story (lets the poster see "Seen").
 export const markSeen = (id) =>

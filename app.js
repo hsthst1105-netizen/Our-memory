@@ -1145,6 +1145,7 @@
       onItems(all) {
         stories = all.filter(isStory);
         refreshOpenStory();
+        noticeReplies();
         const list = all.filter((i) => !isStory(i));
         const ids = new Set(list.map((m) => m.id));
         for (const id of ids) pending.delete(id);
@@ -1503,24 +1504,15 @@
     closeCamera();
     composeStory(f);
   };
-  function composeStory(f) {
-    composeFile = f;
-    const box = $("#composeMedia");
-    box.innerHTML = "";
-    const u = URL.createObjectURL(f);
-    const m = document.createElement(f.type.startsWith("video") ? "video" : "img");
-    if (m.tagName === "VIDEO") { m.muted = true; m.loop = true; m.autoplay = true; m.playsInline = true; }
-    m.src = u;
-    box.appendChild(m);
-    $("#storyCompose").hidden = false;
-  }
+  function composeStory(f) { openEditor({ file: f }); }
 
   // ----- camera (tap for photo, hold for video) -----
   const CAM = { stream: null, facing: "user", rec: null, chunks: [], recStart: 0, holdT: 0, tick: 0, MAX: 30000 };
   async function startStream() {
     stopStream();
-    // the camera's own 4:3 picture = its full field of view (no cropping, which looks zoomed in)
-    const video = { facingMode: CAM.facing, aspectRatio: { ideal: 4 / 3 }, width: { ideal: 1920 } };
+    // Ask in the camera's own landscape shape; a portrait request makes phones crop a strip
+    // out of the sensor, which looks zoomed in. The phone turns the picture upright itself.
+    const video = { facingMode: CAM.facing, width: { ideal: 1920 }, height: { ideal: 1080 } };
     try {
       CAM.stream = await navigator.mediaDevices.getUserMedia({ video, audio: true });
     } catch (e) {
@@ -1631,6 +1623,7 @@
     sh.addEventListener("pointerdown", (e) => {
       e.preventDefault();
       down = true;
+      if (CAM.mode === "boom") return;
       CAM.holdT = setTimeout(() => { if (down) startRecording(); }, 350);
     });
     const up = () => {
@@ -1638,6 +1631,7 @@
       down = false;
       clearTimeout(CAM.holdT);
       if (CAM.rec && CAM.rec.state === "recording") stopRecording();
+      else if (CAM.mode === "boom") captureBoomerang();
       else takePhoto();
     };
     sh.addEventListener("pointerup", up);
@@ -1646,21 +1640,43 @@
     sh.addEventListener("contextmenu", (e) => e.preventDefault());
   })();
   $("#camClose").onclick = closeCamera;
+  CAM.mode = "normal";
+  $$("[data-cm]").forEach((b) =>
+    (b.onclick = () => {
+      if (CAM.rec && CAM.rec.state === "recording") return;
+      CAM.mode = b.dataset.cm;
+      $$("[data-cm]").forEach((x) => x.classList.toggle("on", x === b));
+      $("#camHint").textContent = CAM.mode === "boom" ? "Tap to make a Boomerang ∞" : "Tap for photo · Hold for video";
+      $("#camera").classList.toggle("boom", CAM.mode === "boom");
+    })
+  );
+  // Boomerang: a quick burst of frames that plays forward and back.
+  async function captureBoomerang() {
+    const v = $("#camView");
+    if (!v.videoWidth) return;
+    const W = 720, H = 1280, N = 14, frames = [];
+    const sw = v.videoWidth, sh = v.videoHeight, k = Math.max(W / sw, H / sh);
+    $("#camera").classList.add("recording");
+    for (let i = 0; i < N; i++) {
+      const c = document.createElement("canvas");
+      c.width = W; c.height = H;
+      const x = c.getContext("2d");
+      if (CAM.facing === "user") { x.translate(W, 0); x.scale(-1, 1); }
+      x.drawImage(v, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k);
+      frames.push(c);
+      $("#camShutter").style.setProperty("--p", ((i + 1) / N) * 100 + "%");
+      await new Promise((r) => setTimeout(r, 75));
+    }
+    $("#camShutter").style.setProperty("--p", "0%");
+    closeCamera();
+    openEditor({ frames });
+  }
   $("#camFlip").onclick = async () => {
     if (CAM.rec && CAM.rec.state === "recording") return;
     CAM.facing = CAM.facing === "user" ? "environment" : "user";
     try { await startStream(); } catch { CAM.facing = CAM.facing === "user" ? "environment" : "user"; await startStream().catch(() => {}); toast("Only one camera here 📷"); }
   };
   $("#camGallery").onclick = () => $("#storyInput").click();
-  $("#composeShare").onclick = async () => {
-    const f = composeFile;
-    if (!f || !iAm) return;
-    $("#storyCompose").hidden = true;
-    $("#composeMedia").innerHTML = "";
-    composeFile = null;
-    await postStory(f, iAm);
-  };
-
   async function postStory(f, person) {
     const blob = await shrink(f);
     const st = newItem("story", blob, { kind: "story", person, createdAt: Date.now() });
@@ -1692,7 +1708,7 @@
     const old = stories.filter((x) => Date.now() - x.createdAt >= DAY && (mode !== "cloud" || x.by === myUid()));
     for (const x of old) {
       try {
-        if (mode === "cloud") await cloud.deleteItem(x);
+        if (mode === "cloud") await cloud.deleteItem(x.keepFile ? { ...x, path: null, thumbPath: null } : x);
         else { await idb.del(x.id); stories = stories.filter((y) => y.id !== x.id); }
       } catch {}
     }
@@ -1800,6 +1816,12 @@
     const x = SV.list[SV.idx];
     const seen = $("#svSeen");
     const mine = x && (mode === "cloud" ? x.by === myUid() : iAm === x.person);
+    $("#svKeep").hidden = !mine;
+    $("#svReply").hidden = !(x && !mine && mode === "cloud");
+    const n = x && x.replies ? x.replies.length : 0;
+    $("#svRCount").hidden = !(mine && n);
+    $("#svRCount").textContent = `💬 ${n} ${n === 1 ? "reply" : "replies"}`;
+    if (!$("#svReplies").hidden) paintReplies();
     if (!(mine && mode === "cloud")) { seen.hidden = true; return; }
     const others = (x.seenBy || []).filter((u) => u !== myUid());
     const other = PEOPLE.find((p) => p !== x.person);
@@ -1807,6 +1829,91 @@
     seen.classList.toggle("yes", others.length > 0);
     seen.hidden = false;
   }
+
+  // ----- replies / reactions -----
+  const QUICK = ["💗", "😍", "😂", "😮", "🥺", "🔥"];
+  $("#svQuick").innerHTML = QUICK.map((e) => `<button type="button" data-q="${e}">${e}</button>`).join("");
+  async function sendReply(text) {
+    const x = SV.list[SV.idx];
+    if (!x || !text.trim() || mode !== "cloud") return;
+    try {
+      await cloud.addReply(x.id, text.trim().slice(0, 200));
+      toast(text.length <= 2 ? `Sent ${text} 💌` : "Message sent 💌");
+    } catch (e) { console.error(e); toast("Couldn't send 😢"); }
+  }
+  $$("#svQuick [data-q]").forEach((b) => (b.onclick = () => { sendReply(b.dataset.q); $("#svReplyIn").blur(); }));
+  $("#svHeart").onclick = () => { sendReply("💗"); $("#svHeart").classList.remove("pop"); void $("#svHeart").offsetWidth; $("#svHeart").classList.add("pop"); };
+  $("#svReply").onsubmit = (e) => {
+    e.preventDefault();
+    const v = $("#svReplyIn").value;
+    $("#svReplyIn").value = "";
+    $("#svReplyIn").blur();
+    sendReply(v);
+  };
+  $("#svReplyIn").addEventListener("focus", () => { setPaused(true); $("#storyViewer").classList.add("typing"); });
+  $("#svReplyIn").addEventListener("blur", () => {
+    // wait a moment so a tap on the send button or a quick reaction still lands before they hide
+    setTimeout(() => {
+      if (document.activeElement === $("#svReplyIn")) return;
+      $("#storyViewer").classList.remove("typing");
+      if ($("#svReplies").hidden) setPaused(false);
+    }, 200);
+  });
+  // tapping send / a reaction must not close the keyboard first
+  $$("#svReply button").forEach((b) => b.addEventListener("pointerdown", (e) => e.preventDefault()));
+  function paintReplies() {
+    const x = SV.list[SV.idx];
+    const list = (x && x.replies) || [];
+    const other = PEOPLE.find((p) => p !== (x && x.person));
+    $("#svRepliesList").innerHTML = list.length
+      ? list.slice().reverse().map(() => `<div class="sv-r"><span class="sv-r-name"></span><span class="sv-r-text"></span><span class="sv-r-ago"></span></div>`).join("")
+      : '<p class="note">No replies yet</p>';
+    $$("#svRepliesList .sv-r").forEach((row, i) => {
+      const r = list[list.length - 1 - i];
+      row.querySelector(".sv-r-name").textContent = settings.personName[other];
+      row.querySelector(".sv-r-text").textContent = r.text;
+      row.querySelector(".sv-r-ago").textContent = agoText(r.at);
+    });
+  }
+  $("#svRCount").onclick = () => { setPaused(true); paintReplies(); $("#svReplies").hidden = false; };
+  $("#svRepliesClose").onclick = () => { $("#svReplies").hidden = true; setPaused(false); };
+
+  // A toast when the partner replies to one of my stories.
+  const replySeen = new Map();
+  function noticeReplies() {
+    for (const x of stories) {
+      const n = (x.replies || []).length;
+      const before = replySeen.get(x.id);
+      replySeen.set(x.id, n);
+      if (before === undefined || n <= before || x.by !== myUid()) continue;
+      const r = x.replies[n - 1];
+      if (r.from === myUid()) continue;
+      const other = PEOPLE.find((p) => p !== x.person);
+      toast(`💬 ${settings.personName[other]}: ${r.text}`);
+    }
+  }
+
+  // Keep a story forever in the Together studio.
+  $("#svKeep").onclick = async (e) => {
+    e.stopPropagation();
+    const x = SV.list[SV.idx];
+    if (!x) return;
+    try {
+      const copy = newItem("together", new Blob([], { type: x.mime || (x.type === "video" ? "video/mp4" : "image/jpeg") }), { type: x.type, createdAt: x.createdAt });
+      delete copy.blob;
+      if (mode === "cloud") {
+        Object.assign(copy, { path: x.path, url: x.url, thumbUrl: x.thumbUrl, thumbPath: x.thumbPath, mime: x.mime, by: x.by });
+        await cloud.saveItem(copy);
+        await cloud.keepFile(x.id);
+      } else {
+        copy.blob = x.blob;
+        if (x.thumbBlob) copy.thumbBlob = x.thumbBlob;
+        await idb.put(copy);
+        items.push(copy); sortItems(); render();
+      }
+      toast(`Saved to ${settings.studioName.together} 📌`);
+    } catch (err) { console.error(err); toast("Couldn't save 😢"); }
+  };
 
   function nextStory() {
     if (SV.idx < SV.list.length - 1) { SV.idx++; showStory(); return; }
@@ -1832,7 +1939,7 @@
     const inner = $("#svInner");
     let x0 = 0, y0 = 0, down = false, holdT = 0;
     inner.addEventListener("pointerdown", (e) => {
-      if (e.target.closest(".sv-btn")) return;
+      if (e.target.closest(".sv-btn, .sv-foot, .sv-replies")) return;
       down = true; SV.held = false; x0 = e.clientX; y0 = e.clientY;
       holdT = setTimeout(() => { SV.held = true; setPaused(true); }, 220);
     });
@@ -1862,7 +1969,7 @@
     setPaused(true);
     if (!confirm("Delete this story?")) { setPaused(false); return; }
     try {
-      if (mode === "cloud") await cloud.deleteItem(x);
+      if (mode === "cloud") await cloud.deleteItem(x.keepFile ? { ...x, path: null, thumbPath: null } : x);
       else await idb.del(x.id);
     } catch (err) { console.error(err); toast("Couldn't delete 😢"); setPaused(false); return; }
     stories = stories.filter((y) => y.id !== x.id);
@@ -1876,6 +1983,492 @@
     if (e.key === "Escape") closeStories();
     if (e.key === "ArrowRight") nextStory();
     if (e.key === "ArrowLeft") prevStory();
+  });
+
+  // ---------- story editor (text, pen, stickers, filters, music, boomerang) ----------
+  const SE = { base: null, kind: "image", items: [], strokes: [], filter: 0, music: null, raf: 0, sel: null, textEdit: null, pen: { color: "#ffffff", size: 10 }, txt: { color: "#ffffff", bg: 0, align: "center" } };
+  const SE_COLORS = ["#ffffff", "#000000", "#fb6f92", "#ff8fab", "#ffb36b", "#ffd36e", "#7fd8be", "#8ec5ff", "#b8a1ff", "#e5484d"];
+  const seStage = () => $("#seStage");
+
+  function openEditor(src) {
+    closeEditorMedia();
+    SE.items = []; SE.strokes = []; SE.filter = 0; SE.music = null; SE.sel = null;
+    const box = $("#seBase");
+    box.innerHTML = "";
+    if (src.frames) {
+      SE.kind = "frames";
+      SE.frames = src.frames;
+      const c = document.createElement("canvas");
+      c.width = src.frames[0].width; c.height = src.frames[0].height;
+      box.appendChild(c);
+      SE.base = c;
+      const seq = boomSeq(src.frames.length);
+      const t0 = performance.now();
+      const anim = () => {
+        if ($("#storyEditor").hidden) return;
+        const f = src.frames[seq[Math.floor(((performance.now() - t0) / 1000) * 15) % seq.length]];
+        c.getContext("2d").drawImage(f, 0, 0);
+        SE.raf = requestAnimationFrame(anim);
+      };
+      SE.raf = requestAnimationFrame(anim);
+    } else {
+      const f = src.file;
+      SE.kind = f.type.startsWith("video") ? "video" : "image";
+      SE.fileUrl = URL.createObjectURL(f);
+      SE.file = f;
+      const m = document.createElement(SE.kind === "video" ? "video" : "img");
+      if (SE.kind === "video") { m.loop = true; m.autoplay = true; m.playsInline = true; m.muted = false; }
+      m.src = SE.fileUrl;
+      box.appendChild(m);
+      if (SE.kind === "video") m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
+      SE.base = m;
+    }
+    applySeFilter(false);
+    $("#seMusicChip").hidden = true;
+    $("#storyEditor").hidden = false;
+    document.body.style.overflow = "hidden";
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#000000");
+    requestAnimationFrame(() => { sizeDraw(); renderItems(); });
+  }
+  const boomSeq = (n) => [...Array(n).keys(), ...[...Array(Math.max(0, n - 2)).keys()].map((i) => n - 2 - i)];
+  function closeEditorMedia() {
+    cancelAnimationFrame(SE.raf);
+    const v = $("#seBase video");
+    if (v) v.pause();
+    if (SE.music && SE.music.el) SE.music.el.pause();
+    if (SE.fileUrl) { URL.revokeObjectURL(SE.fileUrl); SE.fileUrl = null; }
+  }
+  function closeEditor() {
+    closeEditorMedia();
+    $("#storyEditor").hidden = true;
+    $$("#storyEditor .se-mode, #storyEditor .se-sheet").forEach((x) => (x.hidden = true));
+    document.body.style.overflow = "";
+    applyTheme();
+  }
+  $("#seClose").onclick = () => {
+    if ((SE.items.length || SE.strokes.length) && !confirm("Discard this story?")) return;
+    closeEditor();
+  };
+
+  // ----- filters (swipe left / right) -----
+  function applySeFilter(announce) {
+    const f = FILTERS[SE.filter];
+    if (SE.base) SE.base.style.filter = f.css;
+    if (announce) {
+      const n = $("#seFilterName");
+      n.textContent = f.label;
+      n.classList.remove("show"); void n.offsetWidth; n.classList.add("show");
+    }
+  }
+
+  // ----- drawing -----
+  function sizeDraw() {
+    const c = $("#seDraw"), r = seStage().getBoundingClientRect();
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    redraw();
+  }
+  function paintStrokes(ctx, W, H) {
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const s of SE.strokes) {
+      ctx.strokeStyle = s.color;
+      ctx.lineWidth = s.size * (W / 400);
+      ctx.beginPath();
+      s.pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)));
+      if (s.pts.length === 1) ctx.lineTo(s.pts[0][0] * W + 0.1, s.pts[0][1] * H);
+      ctx.stroke();
+    }
+  }
+  function redraw() {
+    const c = $("#seDraw"), x = c.getContext("2d");
+    x.clearRect(0, 0, c.width, c.height);
+    paintStrokes(x, c.width, c.height);
+  }
+  (() => {
+    const c = $("#seDraw");
+    let cur = null;
+    c.addEventListener("pointerdown", (e) => {
+      if ($("#sePenMode").hidden) return;
+      c.setPointerCapture(e.pointerId);
+      const r = c.getBoundingClientRect();
+      cur = { color: SE.pen.color, size: SE.pen.size, pts: [[(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]] };
+      SE.strokes.push(cur);
+      redraw();
+    });
+    c.addEventListener("pointermove", (e) => {
+      if (!cur) return;
+      const r = c.getBoundingClientRect();
+      cur.pts.push([(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]);
+      redraw();
+    });
+    const end = () => { cur = null; };
+    c.addEventListener("pointerup", end);
+    c.addEventListener("pointercancel", end);
+  })();
+  function colorRow(box, cur, onPick) {
+    box.innerHTML = SE_COLORS.map((col) => `<button class="se-color${col === cur ? " on" : ""}" style="background:${col}" data-col="${col}"></button>`).join("");
+    $$(`#${box.id} .se-color`).forEach((b) =>
+      (b.onclick = () => { $$(`#${box.id} .se-color`).forEach((x) => x.classList.toggle("on", x === b)); onPick(b.dataset.col); })
+    );
+  }
+  $("#sePen").onclick = () => {
+    $("#sePenMode").hidden = false;
+    $("#storyEditor").classList.add("drawing");
+    colorRow($("#sePenColors"), SE.pen.color, (c) => (SE.pen.color = c));
+    $("#sePenSize").value = SE.pen.size;
+  };
+  $("#sePenSize").oninput = (e) => (SE.pen.size = +e.target.value);
+  $("#sePenUndo").onclick = () => { SE.strokes.pop(); redraw(); };
+  $("#sePenDone").onclick = () => { $("#sePenMode").hidden = true; $("#storyEditor").classList.remove("drawing"); };
+
+  // ----- text -----
+  function openText(item) {
+    SE.textEdit = item || null;
+    if (item) Object.assign(SE.txt, { color: item.color, bg: item.bg, align: item.align });
+    const t = $("#seTxt");
+    t.textContent = item ? item.text : "";
+    paintTextBox();
+    colorRow($("#seTxtColors"), SE.txt.color, (c) => { SE.txt.color = c; paintTextBox(); });
+    $("#seTextMode").hidden = false;
+    setTimeout(() => { t.focus(); const r = document.createRange(); r.selectNodeContents(t); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }, 30);
+  }
+  function textColors(it) {
+    // background on: the chosen color becomes the background, text turns black or white
+    if (!it.bg) return { fg: it.color, bg: "transparent" };
+    const dark = ["#000000", "#e5484d"].includes(it.color);
+    return { fg: it.color === "#ffffff" ? "#000000" : dark ? "#ffffff" : "#ffffff", bg: it.color };
+  }
+  function paintTextBox() {
+    const t = $("#seTxt"), { fg, bg } = textColors(SE.txt);
+    t.style.color = fg; t.style.background = bg; t.style.textAlign = SE.txt.align;
+    $("#seTxtAlign").textContent = { center: "≡", left: "⇤", right: "⇥" }[SE.txt.align];
+    $("#seTxtBg").classList.toggle("on", !!SE.txt.bg);
+  }
+  $("#seText").onclick = () => openText();
+  $("#seTxtBg").onclick = () => { SE.txt.bg = SE.txt.bg ? 0 : 1; paintTextBox(); };
+  $("#seTxtAlign").onclick = () => { SE.txt.align = { center: "left", left: "right", right: "center" }[SE.txt.align]; paintTextBox(); };
+  $("#seTxtDone").onclick = () => {
+    const text = $("#seTxt").innerText.replace(/\n{3,}/g, "\n\n").trim();
+    $("#seTextMode").hidden = true;
+    const it = SE.textEdit;
+    if (it) {
+      if (!text) SE.items = SE.items.filter((x) => x !== it);
+      else Object.assign(it, { text, color: SE.txt.color, bg: SE.txt.bg, align: SE.txt.align });
+    } else if (text) {
+      SE.items.push({ id: uid(), kind: "text", text, color: SE.txt.color, bg: SE.txt.bg, align: SE.txt.align, x: 0.5, y: 0.42, s: 1, r: 0 });
+    }
+    SE.textEdit = null;
+    renderItems();
+  };
+
+  // ----- stickers -----
+  (() => {
+    const now = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const today = () => new Date().toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    const special = [{ label: "🕐 TIME", make: () => ({ kind: "text", text: now(), color: "#ffffff", bg: 1, align: "center" }) },
+                     { label: "📅 DATE", make: () => ({ kind: "text", text: today(), color: "#fb6f92", bg: 1, align: "center" }) },
+                     { label: "D-DAY", make: () => ({ kind: "text", text: `💗 ${$("#dday").textContent}`, color: "#ffffff", bg: 1, align: "center" }) }];
+    const all = [...STICKERS.filter((e) => e.length <= 2), "🫶", "💞", "😚", "🙈", "🌹", "🍫", "🎂", "🥂", "✈️", "🇰🇷", "🇲🇦", "📍", "🌊", "☀️", "❄️", "🐶", "🐱", "🦄", "🍕", "🎶"];
+    const grid = $("#seStkGrid");
+    grid.innerHTML = special.map((s, i) => `<button class="se-stk se-stk-w" data-sp="${i}">${s.label}</button>`).join("") +
+      all.map((e) => `<button class="se-stk" data-e="${e}">${e}</button>`).join("");
+    $$("#seStkGrid [data-sp]").forEach((b) => (b.onclick = () => { addItem(special[+b.dataset.sp].make()); }));
+    $$("#seStkGrid [data-e]").forEach((b) => (b.onclick = () => addItem({ kind: "emoji", text: b.dataset.e })));
+    function addItem(it) {
+      SE.items.push({ id: uid(), x: 0.3 + Math.random() * 0.4, y: 0.3 + Math.random() * 0.3, s: 1, r: Math.round(Math.random() * 16 - 8), ...it });
+      $("#seStkSheet").hidden = true;
+      renderItems();
+    }
+  })();
+  $("#seStk").onclick = () => { $("#seStkSheet").hidden = !$("#seStkSheet").hidden; };
+
+  // ----- items on the story: drag, pinch to resize/rotate, drag to 🗑 -----
+  const baseSize = (it, W) => (it.kind === "emoji" ? W * 0.2 : W * 0.075);
+  function renderItems() {
+    const box = $("#seItems"), W = seStage().clientWidth;
+    box.innerHTML = "";
+    for (const it of SE.items) {
+      const el = document.createElement("div");
+      el.className = "se-item " + it.kind;
+      const { fg, bg } = it.kind === "text" ? textColors(it) : { fg: "", bg: "" };
+      el.style.cssText = `left:${it.x * 100}%;top:${it.y * 100}%;font-size:${baseSize(it, W)}px;transform:translate(-50%,-50%) rotate(${it.r}deg) scale(${it.s});` +
+        (it.kind === "text" ? `color:${fg};background:${bg};text-align:${it.align};` : "");
+      el.textContent = it.text;
+      el.dataset.id = it.id;
+      box.appendChild(el);
+      itemGestures(el, it);
+    }
+  }
+  function itemGestures(el, it) {
+    const pts = new Map();
+    let start = null, moved = false;
+    const snap = () => {
+      const [a, b] = [...pts.values()];
+      return { x: it.x, y: it.y, s: it.s, r: it.r, a: { ...a }, b: b ? { ...b } : null,
+        d: b ? Math.hypot(b.x - a.x, b.y - a.y) : 0, ang: b ? Math.atan2(b.y - a.y, b.x - a.x) : 0 };
+    };
+    el.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      el.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      start = snap(); moved = false;
+      $("#storyEditor").classList.add("dragging");
+    });
+    el.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const r = seStage().getBoundingClientRect();
+      const [a, b] = [...pts.values()];
+      if (b && start.b) {
+        const d = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x);
+        it.s = Math.min(6, Math.max(0.3, start.s * (d / (start.d || 1))));
+        it.r = start.r + ((ang - start.ang) * 180) / Math.PI;
+      } else {
+        const dx = a.x - start.a.x, dy = a.y - start.a.y;
+        if (Math.abs(dx) + Math.abs(dy) > 4) moved = true;
+        it.x = Math.min(1, Math.max(0, start.x + dx / r.width));
+        it.y = Math.min(1, Math.max(0, start.y + dy / r.height));
+      }
+      el.style.left = it.x * 100 + "%"; el.style.top = it.y * 100 + "%";
+      el.style.transform = `translate(-50%,-50%) rotate(${it.r}deg) scale(${it.s})`;
+      const t = $("#seTrash").getBoundingClientRect();
+      $("#seTrash").classList.toggle("hot", a.x > t.left - 20 && a.x < t.right + 20 && a.y > t.top - 30);
+    });
+    const up = (e) => {
+      if (!pts.has(e.pointerId)) return;
+      const last = pts.get(e.pointerId);
+      pts.delete(e.pointerId);
+      if (pts.size) { start = snap(); return; }
+      $("#storyEditor").classList.remove("dragging");
+      const hot = $("#seTrash").classList.contains("hot");
+      $("#seTrash").classList.remove("hot");
+      if (hot) { SE.items = SE.items.filter((x) => x !== it); renderItems(); return; }
+      if (!moved && it.kind === "text" && Math.abs(last.x - start.a.x) < 6) openText(it);
+    };
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  }
+  // swipe on the story for filters, tap to write
+  (() => {
+    let x0 = 0, y0 = 0, on = false;
+    const st = seStage();
+    st.addEventListener("pointerdown", (e) => { if (!$("#sePenMode").hidden) return; on = true; x0 = e.clientX; y0 = e.clientY; });
+    st.addEventListener("pointerup", (e) => {
+      if (!on) return;
+      on = false;
+      const dx = e.clientX - x0, dy = e.clientY - y0;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+        SE.filter = (SE.filter + (dx < 0 ? 1 : FILTERS.length - 1)) % FILTERS.length;
+        applySeFilter(true);
+      } else if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
+        if (!$("#seStkSheet").hidden || !$("#seMusicSheet").hidden) { $("#seStkSheet").hidden = true; $("#seMusicSheet").hidden = true; return; }
+        openText();
+      }
+    });
+  })();
+  window.addEventListener("resize", () => { if (!$("#storyEditor").hidden) { sizeDraw(); renderItems(); } });
+
+  // ----- music from the phone -----
+  $("#seMusic").onclick = () => { $("#seMusicSheet").hidden = false; };
+  $("#seMusicPick").onclick = () => $("#seMusicInput").click();
+  $("#seMusicInput").onchange = (e) => {
+    const f = e.target.files[0];
+    e.target.value = "";
+    if (!f) return;
+    if (SE.music && SE.music.el) { SE.music.el.pause(); URL.revokeObjectURL(SE.music.url); }
+    const url = URL.createObjectURL(f);
+    const el = new Audio(url);
+    el.loop = false;
+    SE.music = { file: f, url, el, start: 0, name: f.name.replace(/\.[^.]+$/, "") };
+    el.onloadedmetadata = () => {
+      $("#seMusicStart").max = Math.max(0, Math.floor(el.duration - 15));
+      $("#seMusicStart").value = 0;
+    };
+    $("#seMusicName").textContent = "🎵 " + SE.music.name;
+    $("#seMusicAt").textContent = "0:00";
+    $("#seMusicTrim").hidden = false;
+    playMusicPreview();
+  };
+  function playMusicPreview() {
+    const m = SE.music;
+    if (!m) return;
+    m.el.currentTime = m.start;
+    m.el.play().catch(() => {});
+    clearInterval(m.loopT);
+    m.loopT = setInterval(() => { if (m.el.currentTime > m.start + 15) m.el.currentTime = m.start; }, 250);
+    const v = $("#seBase video");
+    if (v) v.muted = true;
+  }
+  $("#seMusicStart").oninput = (e) => {
+    if (!SE.music) return;
+    SE.music.start = +e.target.value;
+    $("#seMusicAt").textContent = fmtTime(SE.music.start);
+    SE.music.el.currentTime = SE.music.start;
+  };
+  $("#seMusicDone").onclick = () => {
+    $("#seMusicSheet").hidden = true;
+    const chip = $("#seMusicChip");
+    chip.hidden = !SE.music;
+    if (SE.music) chip.textContent = "🎵 " + SE.music.name;
+  };
+  $("#seMusicRemove").onclick = () => {
+    if (SE.music) { SE.music.el.pause(); clearInterval(SE.music.loopT); URL.revokeObjectURL(SE.music.url); }
+    SE.music = null;
+    $("#seMusicTrim").hidden = true;
+    $("#seMusicChip").hidden = true;
+    $("#seMusicSheet").hidden = true;
+    const v = $("#seBase video");
+    if (v) v.muted = false;
+  };
+
+  // ----- making the final story -----
+  function drawCover(ctx, src, sw, sh, W, H) {
+    const k = Math.max(W / sw, H / sh);
+    ctx.drawImage(src, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k);
+  }
+  function drawOverlays(ctx, W, H) {
+    paintStrokes(ctx, W, H);
+    for (const it of SE.items) {
+      ctx.save();
+      ctx.translate(it.x * W, it.y * H);
+      ctx.rotate((it.r * Math.PI) / 180);
+      ctx.scale(it.s, it.s);
+      const fs = baseSize(it, W);
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      if (it.kind === "emoji") {
+        ctx.font = `${fs}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
+        ctx.fillText(it.text, 0, 0);
+      } else {
+        const { fg, bg } = textColors(it);
+        ctx.font = `700 ${fs}px Quicksand, "Noto Sans KR", sans-serif`;
+        const lines = it.text.split("\n"), lh = fs * 1.25;
+        const widths = lines.map((l) => ctx.measureText(l).width), w = Math.max(...widths);
+        const h = lh * lines.length, padX = fs * 0.45, padY = fs * 0.25;
+        if (bg !== "transparent") {
+          ctx.fillStyle = bg;
+          ctx.beginPath(); ctx.roundRect(-w / 2 - padX, -h / 2 - padY, w + padX * 2, h + padY * 2, fs * 0.4); ctx.fill();
+        } else { ctx.shadowColor = "rgba(0,0,0,.35)"; ctx.shadowBlur = fs * 0.15; }
+        ctx.fillStyle = fg;
+        lines.forEach((l, i) => {
+          const y = -h / 2 + lh * (i + 0.5);
+          const x = it.align === "left" ? -w / 2 + widths[i] / 2 : it.align === "right" ? w / 2 - widths[i] / 2 : 0;
+          ctx.fillText(l, x, y);
+        });
+      }
+      ctx.restore();
+    }
+    if (SE.music) {
+      const fs = W * 0.032, text = "🎵 " + SE.music.name;
+      ctx.font = `700 ${fs}px Quicksand, sans-serif`;
+      const w = Math.min(W * 0.8, ctx.measureText(text).width + fs * 1.6);
+      ctx.fillStyle = "rgba(0,0,0,.45)";
+      ctx.beginPath(); ctx.roundRect((W - w) / 2, H * 0.08, w, fs * 2, fs); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(text, W / 2, H * 0.08 + fs, w - fs);
+    }
+  }
+  function busy(on, text, p) {
+    $("#seBusy").hidden = !on;
+    if (text) $("#seBusyText").textContent = text;
+    $("#seBusyBar").style.width = Math.round((p || 0) * 100) + "%";
+  }
+  async function exportStory() {
+    try { await document.fonts.load('700 40px "Quicksand"'); } catch {}
+    const filt = FILTERS[SE.filter].css;
+    const needsVideo = SE.kind !== "image" || !!SE.music;
+    if (!needsVideo) {
+      const img = SE.base, W = 1080, H = 1920;
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const x = c.getContext("2d");
+      x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
+      x.filter = filt; drawCover(x, img, img.naturalWidth, img.naturalHeight, W, H); x.filter = "none";
+      drawOverlays(x, W, H);
+      const b = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
+      return new File([b], `story-${Date.now()}.jpg`, { type: "image/jpeg" });
+    }
+    // video: draw every frame onto a canvas and record it together with the sound
+    const W = 720, H = 1280;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d");
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const dest = ac.createMediaStreamDestination();
+    let vid = null, dur;
+    if (SE.kind === "video") {
+      vid = document.createElement("video");
+      vid.src = SE.fileUrl; vid.playsInline = true; vid.muted = false;
+      await new Promise((r) => { vid.onloadedmetadata = r; vid.onerror = r; });
+      dur = Math.min(vid.duration || 15, 30);
+      if (!SE.music) { try { ac.createMediaElementSource(vid).connect(dest); } catch {} }
+      else vid.muted = true;
+    }
+    let aud = null;
+    if (SE.music) {
+      aud = new Audio(SE.music.url);
+      await new Promise((r) => { aud.onloadedmetadata = r; aud.onerror = r; });
+      aud.currentTime = SE.music.start;
+      ac.createMediaElementSource(aud).connect(dest);
+      dur = Math.min(dur || 15, 15, (aud.duration || 15) - SE.music.start);
+    }
+    const seq = SE.kind === "frames" ? boomSeq(SE.frames.length) : null;
+    if (!dur) dur = SE.kind === "frames" ? (seq.length * 3) / 15 : 15;
+    const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const type = recMime();
+    const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 4e6 } : undefined);
+    const chunks = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const done = new Promise((r) => (rec.onstop = r));
+    if (vid) { vid.currentTime = 0; await vid.play().catch(() => {}); }
+    if (aud) await aud.play().catch(() => {});
+    rec.start(250);
+    const t0 = performance.now();
+    await new Promise((resolve) => {
+      const frame = () => {
+        const t = (performance.now() - t0) / 1000;
+        x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
+        x.filter = filt;
+        if (vid) drawCover(x, vid, vid.videoWidth || W, vid.videoHeight || H, W, H);
+        else if (seq) { const f = SE.frames[seq[Math.floor(t * 15) % seq.length]]; drawCover(x, f, f.width, f.height, W, H); }
+        else drawCover(x, SE.base, SE.base.naturalWidth, SE.base.naturalHeight, W, H);
+        x.filter = "none";
+        drawOverlays(x, W, H);
+        busy(true, "Making your story…", t / dur);
+        if (t >= dur) return resolve();
+        requestAnimationFrame(frame);
+      };
+      frame();
+    });
+    rec.stop();
+    await done;
+    if (vid) vid.pause();
+    if (aud) aud.pause();
+    ac.close().catch(() => {});
+    const mime = (rec.mimeType || type || "video/webm").split(";")[0];
+    return new File([new Blob(chunks, { type: mime })], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime });
+  }
+  async function finish(after) {
+    const v = $("#seBase video");
+    if (v) v.pause();
+    if (SE.music) SE.music.el.pause();
+    busy(true, "Making your story…", 0);
+    try {
+      const f = await exportStory();
+      busy(false);
+      await after(f);
+    } catch (e) {
+      console.error(e);
+      busy(false);
+      toast("Couldn't make the story 😢");
+      if (v) v.play().catch(() => {});
+    }
+  }
+  $("#seShare").onclick = () => finish(async (f) => { const who = iAm; closeEditor(); await postStory(f, who); });
+  $("#seSave").onclick = () => finish(async (f) => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    toast("Saved to your phone ⬇");
+    const v = $("#seBase video"); if (v) v.play().catch(() => {});
+    if (SE.music) playMusicPreview();
   });
 
   // ---------- start ----------

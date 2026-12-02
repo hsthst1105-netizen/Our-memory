@@ -208,7 +208,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-21</p>
+      <p class="note version">App version 2026.12.02-22</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -323,20 +323,73 @@
       <button class="cam-shutter" id="camShutter" aria-label="Tap for photo, hold for video"><span></span></button>
       <span class="cam-gal-sp"></span>
     </div>
+    <div class="cam-modes" id="camModes">
+      <button data-cm="normal" class="on">NORMAL</button>
+      <button data-cm="boom">BOOMERANG</button>
+    </div>
     <p class="cam-hint" id="camHint">Tap for photo · Hold for video</p>
   </div>
 
-  <!-- new story -->
-  <div class="modal" id="storyCompose" hidden>
-    <div class="card compose-card">
-      <h2>Your story ✨</h2>
-      <div class="compose-media" id="composeMedia"></div>
-      <p class="note">Visible for 24 hours.</p>
-      <div class="card-actions">
-        <button class="mini ghost" data-close>Cancel</button>
-        <button class="mini primary" id="composeShare">Share story 💗</button>
+  <!-- story editor -->
+  <div class="se" id="storyEditor" hidden>
+    <div class="se-stage" id="seStage">
+      <div class="se-base" id="seBase"></div>
+      <canvas class="se-draw" id="seDraw"></canvas>
+      <div class="se-items" id="seItems"></div>
+      <div class="se-music" id="seMusicChip" hidden></div>
+    </div>
+    <div class="se-filtername" id="seFilterName"></div>
+    <div class="se-top">
+      <button class="sv-btn" id="seClose" aria-label="Discard">✕</button>
+      <span class="sv-sp"></span>
+      <button class="se-tool" id="seSave" aria-label="Save to phone">⬇</button>
+      <button class="se-tool" id="seMusic" aria-label="Music">🎵</button>
+      <button class="se-tool" id="seStk" aria-label="Stickers">😊</button>
+      <button class="se-tool" id="sePen" aria-label="Draw">✏️</button>
+      <button class="se-tool se-aa" id="seText" aria-label="Text">Aa</button>
+    </div>
+    <div class="se-trash" id="seTrash">🗑</div>
+    <div class="se-bottom">
+      <span class="se-hint">Swipe for filters · Tap to write</span>
+      <button class="mini primary se-share" id="seShare">Share story 💗</button>
+    </div>
+    <div class="se-mode" id="seTextMode" hidden>
+      <div class="se-mode-top">
+        <button class="se-chip" id="seTxtBg" aria-label="Text background">A</button>
+        <button class="se-chip" id="seTxtAlign" aria-label="Alignment">≡</button>
+        <span class="sv-sp"></span>
+        <button class="mini primary" id="seTxtDone">Done</button>
+      </div>
+      <div class="se-txt-wrap"><div class="se-txt" id="seTxt" contenteditable="true" spellcheck="false"></div></div>
+      <div class="se-colors" id="seTxtColors"></div>
+    </div>
+    <div class="se-mode se-penmode" id="sePenMode" hidden>
+      <div class="se-mode-top">
+        <button class="se-chip" id="sePenUndo">↶ Undo</button>
+        <span class="sv-sp"></span>
+        <button class="mini primary" id="sePenDone">Done</button>
+      </div>
+      <input type="range" class="se-size" id="sePenSize" min="4" max="40" value="10" aria-label="Pen size" />
+      <div class="se-colors" id="sePenColors"></div>
+    </div>
+    <div class="se-sheet" id="seStkSheet" hidden><div class="se-stk-grid" id="seStkGrid"></div></div>
+    <div class="se-sheet" id="seMusicSheet" hidden>
+      <h3>Music 🎵</h3>
+      <p class="note">Pick a song saved on your phone. Up to 15 seconds plays with your story.</p>
+      <button class="mini primary" id="seMusicPick">Choose a song</button>
+      <div class="se-trim" id="seMusicTrim" hidden>
+        <div class="se-mname" id="seMusicName"></div>
+        <label class="se-start">Start at <b id="seMusicAt">0:00</b><input type="range" id="seMusicStart" min="0" max="0" value="0" step="1" /></label>
+        <div class="share-row spread">
+          <button class="mini ghost danger" id="seMusicRemove">Remove</button>
+          <button class="mini primary" id="seMusicDone">Done</button>
+        </div>
       </div>
     </div>
+    <div class="se-busy" id="seBusy" hidden>
+      <div class="se-busy-card"><b id="seBusyText">Making your story…</b><div class="se-busy-bar"><i id="seBusyBar"></i></div></div>
+    </div>
+    <input type="file" id="seMusicInput" accept="audio/*" hidden />
   </div>
 
   <!-- story viewer -->
@@ -350,11 +403,29 @@
           <b id="svName"></b>
           <span class="sv-ago" id="svAgo"></span>
           <span class="sv-sp"></span>
+          <button class="sv-btn" id="svKeep" aria-label="Save to Together" hidden>📌</button>
           <button class="sv-btn" id="svDel" aria-label="Delete story" hidden>🗑</button>
           <button class="sv-btn" id="svClose" aria-label="Close">✕</button>
         </div>
       </div>
-      <div class="sv-seen" id="svSeen" hidden></div>
+      <div class="sv-foot">
+        <div class="sv-seen" id="svSeen" hidden></div>
+        <button class="sv-rcount" id="svRCount" hidden></button>
+        <form class="sv-reply" id="svReply" hidden>
+          <div class="sv-quick" id="svQuick"></div>
+          <div class="sv-reply-row">
+            <input id="svReplyIn" maxlength="200" placeholder="Send a message…" autocomplete="off" />
+            <button type="button" class="sv-heart" id="svHeart" aria-label="Send a heart">💗</button>
+            <button type="submit" class="sv-send" id="svSend" aria-label="Send">➤</button>
+          </div>
+        </form>
+      </div>
+      <div class="sv-replies" id="svReplies" hidden>
+        <div class="sv-replies-card">
+          <div class="sv-replies-head"><b>Replies 💬</b><button class="sv-btn dark" id="svRepliesClose">✕</button></div>
+          <div class="sv-replies-list" id="svRepliesList"></div>
+        </div>
+      </div>
     </div>
   </div>
 
