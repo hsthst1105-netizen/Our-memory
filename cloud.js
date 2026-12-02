@@ -27,7 +27,10 @@ export async function init(onChange) {
   const app = initializeApp(firebaseConfig);
   auth = A.getAuth(app);
   try {
-    db = F.initializeFirestore(app, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) });
+    db = F.initializeFirestore(app, {
+      localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }),
+      experimentalAutoDetectLongPolling: true,
+    });
   } catch {
     db = F.getFirestore(app);
   }
@@ -42,12 +45,22 @@ export async function init(onChange) {
     user = u;
     spaceId = null;
     if (u) {
-      try {
-        const snap = await F.getDoc(F.doc(db, "users", u.uid));
-        spaceId = snap.exists() ? snap.data().spaceId || null : null;
-      } catch (e) {
-        console.warn("could not read profile", e);
+      const key = "om_space_" + u.uid;
+      let known = null;
+      try { known = localStorage.getItem(key); } catch {}
+      for (let i = 0; i < 3; i++) {
+        try {
+          const snap = await F.getDoc(F.doc(db, "users", u.uid));
+          spaceId = snap.exists() ? snap.data().spaceId || null : null;
+          known = undefined;
+          break;
+        } catch (e) {
+          console.warn("could not read profile", e);
+          await new Promise((r) => setTimeout(r, 1500));
+        }
       }
+      if (known !== undefined && known) spaceId = known; // offline: use the space we knew
+      try { if (spaceId) localStorage.setItem(key, spaceId); else if (known === undefined) localStorage.removeItem(key); } catch {}
     }
     onChange({ user: u, spaceId });
   });
@@ -99,6 +112,7 @@ export async function joinSpace(input) {
 
 export async function leaveSpace() {
   // Only forgets the space on this account; nothing shared is deleted.
+  try { localStorage.removeItem("om_space_" + user.uid); } catch {}
   await F.setDoc(F.doc(db, "users", user.uid), { spaceId: null });
   spaceId = null;
 }
@@ -123,7 +137,9 @@ export function watch({ onItems, onSpace, onError }) {
   );
   const u2 = F.onSnapshot(
     F.collection(db, "spaces", spaceId, "items"),
-    (snap) => onItems(snap.docs.map((d) => ({ ...d.data(), id: d.id })), snap.metadata.fromCache),
+    { includeMetadataChanges: true },
+    // _pending: shown on this phone but not saved on the server yet
+    (snap) => onItems(snap.docs.map((d) => ({ ...d.data(), id: d.id, _pending: d.metadata.hasPendingWrites })), snap.metadata.fromCache),
     onError
   );
   return () => { u1(); u2(); };

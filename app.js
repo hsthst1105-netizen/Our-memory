@@ -264,7 +264,7 @@
   // Tiles are kept and reused between renders, so a like or a change from the
   // other phone only touches the tiles that changed (no reload, no flicker).
   const tileCache = new Map(); // id -> { sig, el }
-  const tileSig = (it) => JSON.stringify([thumbFor(it) || urlFor(it), it.type, it.filter, it.stickers, it.caption, it.createdAt, !!it.pending, rotOf(it)]);
+  const tileSig = (it) => JSON.stringify([thumbFor(it) || urlFor(it), it.type, it.filter, it.stickers, it.caption, it.createdAt, !!it.pending, rotOf(it), !!it._pending]);
 
   const HEART = '<svg viewBox="0 0 24 24" class="hrt"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
   function setLike(el, fav) {
@@ -333,6 +333,12 @@
       if (it.fav) { like.classList.add("on", "quiet"); like.setAttribute("aria-label", "Unlike"); }
     }
     tile.querySelector(".tcap").textContent = it.caption || fmtDate(it.createdAt);
+    if (it._pending && !it.pending) {
+      const s = document.createElement("span");
+      s.className = "saving";
+      s.textContent = "⏳ Saving…";
+      thumb.appendChild(s);
+    }
     if (it.pending) {
       const bar = document.createElement("span");
       bar.className = "up";
@@ -1157,14 +1163,24 @@
   let stopWatch = null;
   let cloudReady = false;
 
+  let offline = false; // server not reachable: changes wait on this phone
   function updatePill() {
     const b = $("#cloudBtn");
     if (!cloud) { b.hidden = true; return; }
     b.hidden = false;
     const both = mode === "cloud" && space && (space.members || []).length >= 2;
-    b.classList.toggle("on", !!both);
-    b.classList.toggle("wait", mode === "cloud" && !both);
-    $("#cloudLabel").textContent = mode !== "cloud" ? "Share" : both ? "Shared" : "Waiting";
+    const off = mode === "cloud" && offline;
+    b.classList.toggle("on", !!both && !off);
+    b.classList.toggle("wait", mode === "cloud" && !both && !off);
+    b.classList.toggle("off", off);
+    $("#cloudLabel").textContent = mode !== "cloud" ? "Share" : off ? "Offline" : both ? "Shared" : "Waiting";
+  }
+  let offlineT = 0;
+  function setOffline(fromCache) {
+    clearTimeout(offlineT);
+    if (!fromCache) { if (offline) toast("Back online ✓ Everything is saved"); offline = false; updatePill(); return; }
+    // give the first connection a few seconds before calling it offline
+    offlineT = setTimeout(() => { offline = true; updatePill(); }, 6000);
   }
 
   async function enterCloud() {
@@ -1175,7 +1191,8 @@
     render();
     updatePill();
     stopWatch = cloud.watch({
-      onItems(all) {
+      onItems(all, fromCache) {
+        setOffline(fromCache);
         stories = all.filter(isStory);
         refreshOpenStory();
         noticeReplies();
@@ -1266,14 +1283,20 @@
       toast(status);
       try {
         const t = item.thumbBlob || (await makeThumb(blob));
-        await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); }, t);
+        const slow = setTimeout(() => toast("Still saving… check your internet 📶 Keep the app open"), 30000);
+        try {
+          await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); }, t);
+        } finally { clearTimeout(slow); }
         done.push(item.id);
       } catch (e) {
         console.error(e);
         pending.delete(item.id);
         items = items.filter((i) => i.id !== item.id || !i.pending);
         renderGrid();
-        toast("Upload failed 😢 " + (cloud.authMessage(e) || ""));
+        const code = (e && e.code) || "";
+        toast(/unauthorized|permission/.test(code) ? "Upload refused: file over 200 MB or not a photo/video 😢"
+          : /retry-limit|network|unavailable/.test(code) ? "Upload failed: no internet connection 📶"
+          : "Upload failed 😢 " + (cloud.authMessage(e) || ""));
       }
     }
     const ok = done.length;
@@ -1319,6 +1342,12 @@
   const scheduleBackfill = () => { clearTimeout(backfillTimer); backfillTimer = setTimeout(backfillThumbs, 1500); };
 
   async function cloudAdd(files, studio = current) {
+    const big = files.filter((f) => f.size > 200 * 1024 * 1024);
+    if (big.length) {
+      toast(`${big.length === 1 ? "That video is" : big.length + " files are"} over 200 MB. Try a shorter clip 🙏`);
+      files = files.filter((f) => f.size <= 200 * 1024 * 1024);
+      if (!files.length) return [];
+    }
     const list = [];
     let n = 0;
     for (const f of files) {

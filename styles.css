@@ -615,3 +615,10 @@ input { font: inherit; color: inherit; }
 .sv-sent.show { animation: sent 1.8s ease; }
 @keyframes sent { 0% { opacity: 0; transform: translateY(14px) scale(.9); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
 .story.typing:not(.has-text) .sv-send { display: none; }
+
+/* sync status */
+.cloud-pill.off { color: #b26b00; border-color: #f5a524; }
+.cloud-pill.off .dot { background: #f5a524; animation: blink 1.2s ease-in-out infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+.tile .saving { position: absolute; right: 6px; bottom: 6px; z-index: 3; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  color: #fff; background: rgba(245,165,36,.95); }
