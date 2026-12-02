@@ -107,6 +107,7 @@
   <input type="file" id="galleryInput" multiple hidden />
   <input type="file" id="avatarInput" accept="image/*" hidden />
   <input type="file" id="storyInput" accept="image/*,video/*" hidden />
+  <input type="file" id="storyCamPhoto" accept="image/*" capture="user" hidden />
   <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
 
   <!-- add sheet -->
@@ -207,7 +208,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-19</p>
+      <p class="note version">App version 2026.12.02-20</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -306,6 +307,23 @@
       </div>
       <button class="mini ghost cancel-wide" data-close>Cancel</button>
     </div>
+  </div>
+
+  <!-- story camera -->
+  <div class="cam" id="camera" hidden>
+    <video class="cam-view" id="camView" playsinline muted autoplay></video>
+    <div class="cam-flash" id="camFlash"></div>
+    <div class="cam-top">
+      <button class="sv-btn" id="camClose" aria-label="Close camera">✕</button>
+      <span class="cam-rec" id="camRec" hidden>● REC <span id="camRecT">0:00</span></span>
+      <button class="sv-btn" id="camFlip" aria-label="Switch camera">⟲</button>
+    </div>
+    <div class="cam-bottom">
+      <button class="cam-gal" id="camGallery" aria-label="Choose from gallery">🖼</button>
+      <button class="cam-shutter" id="camShutter" aria-label="Tap for photo, hold for video"><span></span></button>
+      <span class="cam-gal-sp"></span>
+    </div>
+    <p class="cam-hint" id="camHint">Tap for photo · Hold for video</p>
   </div>
 
   <!-- new story -->

@@ -1492,14 +1492,18 @@
   function addStoryFor(s) {
     if (!iAm) return askWho((who) => { if (who === s) addStoryFor(s); else toast(`You can add stories to your own circle 💗`); });
     if (iAm !== s) { toast(`You can add stories to your own circle 💗`); return; }
-    $("#storyInput").click();
+    openCamera();
   }
 
   let composeFile = null;
-  $("#storyInput").onchange = (e) => {
+  $("#storyInput").onchange = $("#storyCamPhoto").onchange = (e) => {
     const f = asMedia(e.target.files[0] || new File([], "x"));
     e.target.value = "";
     if (!f) { toast("Please choose a photo or video 🙏"); return; }
+    closeCamera();
+    composeStory(f);
+  };
+  function composeStory(f) {
     composeFile = f;
     const box = $("#composeMedia");
     box.innerHTML = "";
@@ -1509,7 +1513,132 @@
     m.src = u;
     box.appendChild(m);
     $("#storyCompose").hidden = false;
+  }
+
+  // ----- camera (tap for photo, hold for video) -----
+  const CAM = { stream: null, facing: "user", rec: null, chunks: [], recStart: 0, holdT: 0, tick: 0, MAX: 30000 };
+  async function startStream() {
+    stopStream();
+    const video = { facingMode: CAM.facing, width: { ideal: 1080 }, height: { ideal: 1920 } };
+    try {
+      CAM.stream = await navigator.mediaDevices.getUserMedia({ video, audio: true });
+    } catch (e) {
+      // no microphone permission: photos and silent videos still work
+      CAM.stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+    }
+    const v = $("#camView");
+    v.srcObject = CAM.stream;
+    v.classList.toggle("mirror", CAM.facing === "user");
+    await v.play().catch(() => {});
+  }
+  function stopStream() {
+    if (CAM.stream) CAM.stream.getTracks().forEach((t) => t.stop());
+    CAM.stream = null;
+  }
+  async function openCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { $("#storyCamPhoto").click(); return; }
+    $("#camera").hidden = false;
+    document.body.style.overflow = "hidden";
+    document.querySelector('meta[name="theme-color"]').setAttribute("content", "#000000");
+    try {
+      await startStream();
+    } catch (e) {
+      console.warn("camera unavailable", e);
+      closeCamera();
+      toast(/NotAllowed|Permission/i.test(e.name || "") ? "Allow the camera to take a story 📸" : "Camera isn't available, opening the gallery");
+      $("#storyInput").click();
+    }
+  }
+  function closeCamera() {
+    if (CAM.rec && CAM.rec.state === "recording") { CAM.discard = true; CAM.rec.stop(); }
+    clearTimeout(CAM.holdT);
+    clearInterval(CAM.tick);
+    stopStream();
+    $("#camera").hidden = true;
+    $("#camera").classList.remove("recording");
+    $("#camRec").hidden = true;
+    document.body.style.overflow = "";
+    applyTheme();
+  }
+  function takePhoto() {
+    const v = $("#camView");
+    if (!v.videoWidth) return;
+    const c = document.createElement("canvas");
+    c.width = v.videoWidth;
+    c.height = v.videoHeight;
+    const x = c.getContext("2d");
+    if (CAM.facing === "user") { x.translate(c.width, 0); x.scale(-1, 1); } // keep the selfie as you saw it
+    x.drawImage(v, 0, 0);
+    const fl = $("#camFlash");
+    fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
+    c.toBlob((b) => {
+      if (!b) return;
+      closeCamera();
+      composeStory(new File([b], `story-${Date.now()}.jpg`, { type: "image/jpeg", lastModified: Date.now() }));
+    }, "image/jpeg", 0.9);
+  }
+  function recMime() {
+    const opts = ["video/mp4;codecs=avc1,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+    return opts.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || "";
+  }
+  function startRecording() {
+    if (!window.MediaRecorder || !CAM.stream) { toast("Video recording isn't supported here 😢"); return; }
+    const type = recMime();
+    try { CAM.rec = new MediaRecorder(CAM.stream, type ? { mimeType: type } : undefined); }
+    catch { CAM.rec = new MediaRecorder(CAM.stream); }
+    CAM.chunks = [];
+    CAM.discard = false;
+    CAM.rec.ondataavailable = (e) => { if (e.data && e.data.size) CAM.chunks.push(e.data); };
+    CAM.rec.onstop = () => {
+      clearInterval(CAM.tick);
+      if (CAM.discard) return;
+      const mime = (CAM.rec.mimeType || type || "video/webm").split(";")[0];
+      const b = new Blob(CAM.chunks, { type: mime });
+      closeCamera();
+      if (b.size) composeStory(new File([b], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime, lastModified: Date.now() }));
+    };
+    CAM.rec.start(250);
+    CAM.recStart = Date.now();
+    $("#camera").classList.add("recording");
+    $("#camRec").hidden = false;
+    CAM.tick = setInterval(() => {
+      const ms = Date.now() - CAM.recStart;
+      $("#camRecT").textContent = fmtTime(ms / 1000);
+      $("#camShutter").style.setProperty("--p", Math.min(100, (ms / CAM.MAX) * 100) + "%");
+      if (ms >= CAM.MAX) stopRecording();
+    }, 100);
+  }
+  function stopRecording() {
+    if (CAM.rec && CAM.rec.state === "recording") CAM.rec.stop();
+    $("#camShutter").style.setProperty("--p", "0%");
+  }
+  (() => {
+    const sh = $("#camShutter");
+    let down = false;
+    sh.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      down = true;
+      CAM.holdT = setTimeout(() => { if (down) startRecording(); }, 350);
+    });
+    const up = () => {
+      if (!down) return;
+      down = false;
+      clearTimeout(CAM.holdT);
+      if (CAM.rec && CAM.rec.state === "recording") stopRecording();
+      else takePhoto();
+    };
+    sh.addEventListener("pointerup", up);
+    sh.addEventListener("pointercancel", up);
+    sh.addEventListener("pointerleave", () => { if (down && CAM.rec && CAM.rec.state === "recording") up(); });
+    sh.addEventListener("contextmenu", (e) => e.preventDefault());
+  })();
+  $("#camClose").onclick = closeCamera;
+  $("#camFlip").onclick = async () => {
+    if (CAM.rec && CAM.rec.state === "recording") return;
+    CAM.facing = CAM.facing === "user" ? "environment" : "user";
+    try { await startStream(); } catch { CAM.facing = CAM.facing === "user" ? "environment" : "user"; await startStream().catch(() => {}); toast("Only one camera here 📷"); }
   };
+  $("#camGallery").onclick = () => $("#storyInput").click();
   $("#composeShare").onclick = async () => {
     const f = composeFile;
     if (!f || !iAm) return;

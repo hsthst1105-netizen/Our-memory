@@ -287,8 +287,6 @@ input { font: inherit; color: inherit; }
 
 /* profile photo */
 .avatar-wrap { position: relative; display: block; }
-.avatar-wrap .cam { position: absolute; right: -2px; bottom: 0; width: 28px; height: 28px; border-radius: 50%;
-  background: #fff; display: grid; place-items: center; font-size: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.15); border: 2px solid var(--pink-soft); }
 .av-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .av-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; max-height: 46vh; overflow-y: auto; margin-top: 8px; padding: 3px; }
 .av-opt { aspect-ratio: 1; border-radius: 50%; overflow: hidden; padding: 0; background: var(--pink-soft); box-shadow: 0 0 0 2px #fff; }
@@ -443,3 +441,26 @@ input { font: inherit; color: inherit; }
 .sv-seen { position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); translate: -50% 0; padding: 8px 14px; border-radius: 999px;
   font-size: 13px; font-weight: 700; color: #fff; background: rgba(0,0,0,.45); backdrop-filter: blur(6px); white-space: nowrap; transition: opacity .2s; }
 .sv-seen.yes { background: rgba(251, 111, 146, .85); }
+
+/* ---------- story camera ---------- */
+.cam { position: fixed; inset: 0; z-index: 75; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; animation: fade .2s; }
+.cam-view { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cam-view.mirror { transform: scaleX(-1); }
+.cam-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.cam-flash.go { animation: camflash .35s ease; }
+@keyframes camflash { 0% { opacity: .9; } 100% { opacity: 0; } }
+.cam-top { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: space-between;
+  padding: calc(10px + env(safe-area-inset-top)) 10px 10px; background: linear-gradient(to bottom, rgba(0,0,0,.45), transparent); }
+.cam-top .sv-btn { font-size: 22px; }
+.cam-rec { color: #fff; font-weight: 700; font-size: 14px; padding: 4px 10px; border-radius: 999px; background: rgba(229, 72, 77, .9); }
+.cam-bottom { position: absolute; left: 0; right: 0; bottom: calc(34px + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-around; }
+.cam-gal, .cam-gal-sp { width: 48px; height: 48px; }
+.cam-gal { border-radius: 14px; font-size: 24px; background: rgba(255,255,255,.2); border: 2px solid rgba(255,255,255,.8); display: grid; place-items: center; }
+.cam-shutter { --p: 0%; width: 82px; height: 82px; border-radius: 50%; display: grid; place-items: center; touch-action: none;
+  background: conic-gradient(var(--pink-deep) var(--p), rgba(255,255,255,.9) var(--p)); transition: transform .15s; }
+.cam-shutter span { width: 66px; height: 66px; border-radius: 50%; background: #fff; border: 4px solid #000; transition: all .2s; }
+.cam.recording .cam-shutter { transform: scale(1.18); }
+.cam.recording .cam-shutter span { background: var(--pink-deep); width: 50px; height: 50px; }
+.cam-hint { position: absolute; left: 0; right: 0; bottom: calc(126px + env(safe-area-inset-bottom)); margin: 0; text-align: center;
+  color: rgba(255,255,255,.85); font-size: 13px; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.cam.recording .cam-hint { opacity: 0; }
