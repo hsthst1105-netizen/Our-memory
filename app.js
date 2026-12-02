@@ -666,12 +666,15 @@
     $("#avatarBtn").hidden = it.type !== "image";
     $("#moveBtn").textContent = "↔ Move";
     $("#avatarBtn").hidden = it.type !== "image" || !PEOPLE.includes(it.studio);
+    // videos can always go full screen; photos only where the browser allows it (not iPhone)
+    $("#fsBtn").hidden = !(it.type === "video" || document.fullscreenEnabled || document.webkitFullscreenEnabled);
     $("#viewer").hidden = false;
     document.body.style.overflow = "hidden";
     paintEditor();
   }
 
   function closeViewer() {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     $("#viewer").hidden = true;
     document.body.style.overflow = "";
     $("#mediaBox").querySelectorAll("video").forEach((v) => v.pause());
@@ -784,8 +787,31 @@
     void b.offsetWidth;
     b.classList.add("go");
   }
+  $("#fsBtn").onclick = async () => {
+    const m = $("#mediaBox").querySelector("img,video");
+    if (!m) return;
+    try {
+      if (m.tagName === "VIDEO") {
+        if (m.requestFullscreen) await m.requestFullscreen();
+        else if (m.webkitEnterFullscreen) m.webkitEnterFullscreen(); // iPhone
+        else if (m.webkitRequestFullscreen) m.webkitRequestFullscreen();
+        m.play().catch(() => {});
+      } else {
+        const box = $("#mediaBox");
+        if (box.requestFullscreen) await box.requestFullscreen();
+        else if (box.webkitRequestFullscreen) box.webkitRequestFullscreen();
+      }
+    } catch (e) {
+      console.warn(e);
+      toast("Full screen isn't available here 😢");
+    }
+  };
+  // a tap on a full-screen photo closes it
+  $("#mediaBox").addEventListener("click", () => {
+    if (document.fullscreenElement === $("#mediaBox")) document.exitFullscreen().catch(() => {});
+  });
   $("#mediaBox").addEventListener("dblclick", (e) => {
-    if (e.target.closest(".stk") || !editing) return;
+    if (e.target.closest(".stk") || !editing || editing.type === "video") return;
     if (!editing.fav) $("#favBtn").click();
     likeBurst();
   });
