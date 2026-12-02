@@ -95,7 +95,7 @@ input { font: inherit; color: inherit; }
 .studio-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pencil { font-size: 16px; opacity: .6; padding: 4px; }
 .pencil:hover { opacity: 1; }
-.filters { display: flex; gap: 6px; }
+.filters { display: flex; gap: 6px; align-items: center; width: 100%; }
 .chip {
   padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500;
   background: #fff; border: 1.5px solid var(--line); color: var(--ink-soft);
@@ -126,7 +126,6 @@ input { font: inherit; color: inherit; }
   font-family: var(--cute); font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-soft);
 }
 .badge { position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(0,0,0,.45); color: #fff; font-size: 11px; padding: 2px 7px; border-radius: 999px; }
-.fav-dot { position: absolute; top: 6px; left: 6px; z-index: 2; font-size: 16px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
 .tile .mini-stickers { position: absolute; inset: 0; pointer-events: none; }
 .tile .mini-stickers span { position: absolute; translate: -50% -50%; line-height: 1; }
 
@@ -304,3 +303,19 @@ input { font: inherit; color: inherit; }
   .tab .count { display: none; }
   .tab-name { white-space: normal; text-align: center; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: keep-all; overflow-wrap: anywhere; }
 }
+
+/* likes & sort */
+.tile .like { position: absolute; left: 6px; bottom: 6px; z-index: 3; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 16px; background: rgba(255,255,255,.85); box-shadow: 0 2px 6px rgba(0,0,0,.15);
+  cursor: pointer; transition: transform .15s; }
+.tile .like:active { transform: scale(.85); }
+.tile .like.on { animation: pop-like .35s ease; }
+@keyframes pop-like { 50% { transform: scale(1.35); } }
+.sort { margin-left: auto; position: relative; }
+.sort select { appearance: none; -webkit-appearance: none; font: inherit; font-size: 13px; font-weight: 700; color: var(--pink-deep);
+  background: #fff; border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 26px 6px 12px; cursor: pointer; }
+.sort::after { content: "▾"; position: absolute; right: 10px; top: 50%; translate: 0 -50%; font-size: 11px; color: var(--pink-deep); pointer-events: none; }
+.sort select:focus { outline: none; border-color: var(--pink); }
+.burst { position: absolute; left: 50%; top: 45%; z-index: 6; font-size: 90px; translate: -50% -50%; opacity: 0; pointer-events: none; }
+.burst.go { animation: burst .8s ease; }
+@keyframes burst { 0% { opacity: 0; scale: .3; } 25% { opacity: 1; scale: 1.15; } 60% { opacity: 1; scale: 1; } 100% { opacity: 0; scale: 1.3; } }

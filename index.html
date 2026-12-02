@@ -72,12 +72,19 @@
           <button class="chip active" data-show="all">All</button>
           <button class="chip" data-show="image">Photos</button>
           <button class="chip" data-show="video">Videos</button>
+          <label class="sort" title="Sort">
+            <select id="sortSel" aria-label="Sort">
+              <option value="new">Newest</option>
+              <option value="old">Oldest</option>
+              <option value="liked">💗 Liked</option>
+            </select>
+          </label>
         </div>
       </div>
       <div class="grid" id="grid"></div>
       <div class="empty" id="empty" hidden>
         <div class="empty-emoji">📷</div>
-        <p>No memories yet<br />Tap <b>＋</b> below to add photos &amp; videos</p>
+        <p id="emptyText">No memories yet<br />Tap <b>＋</b> below to add photos &amp; videos</p>
       </div>
     </section>
   </main>
@@ -110,6 +117,7 @@
 
     <div class="stage-wrap">
       <div class="stage" id="stage">
+        <div class="burst" id="burst" aria-hidden="true">💗</div>
         <div class="media-box" id="mediaBox">
           <div class="stickers" id="stickerLayer"></div>
         </div>
@@ -166,7 +174,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-9</p>
+      <p class="note version">App version 2026.12.02-10</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>

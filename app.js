@@ -105,6 +105,8 @@
   let items = [];
   let current = "emma";
   let show = "all";
+  let sortBy = "new"; // "new" | "old" | "liked"
+  try { const v = localStorage.getItem("om_sort"); if (["new", "old", "liked"].includes(v)) sortBy = v; } catch {}
   let mode = "local"; // "local" | "cloud"
   let cloud = null; // cloud.js module once loaded
   const blobCache = new Map(); // id -> Blob for files this phone already has
@@ -208,7 +210,12 @@
     grid.innerHTML = "";
     let list = items.filter((i) => i.studio === current);
     if (show === "image" || show === "video") list = list.filter((i) => i.type === show);
+    if (sortBy === "liked") list = list.filter((i) => i.fav);
+    list.sort((a, b) => (sortBy === "old" ? a.createdAt - b.createdAt : b.createdAt - a.createdAt));
     $("#empty").hidden = list.length > 0;
+    $("#emptyText").innerHTML = sortBy === "liked"
+      ? "No liked memories here yet<br />Tap <b>🤍</b> on a photo to like it"
+      : "No memories yet<br />Tap <b>＋</b> below to add photos &amp; videos";
 
     for (const it of list) {
       const tile = document.createElement("button");
@@ -244,7 +251,15 @@
         thumb.style.containerType = "inline-size";
         thumb.appendChild(layer);
       }
-      if (it.fav) { const f = document.createElement("span"); f.className = "fav-dot"; f.textContent = "💗"; thumb.appendChild(f); }
+      if (!it.pending) {
+        const like = document.createElement("span");
+        like.className = "like" + (it.fav ? " on" : "");
+        like.setAttribute("role", "button");
+        like.setAttribute("aria-label", it.fav ? "Unlike" : "Like");
+        like.textContent = it.fav ? "💗" : "🤍";
+        like.onclick = (e) => { e.stopPropagation(); toggleLike(it.id); };
+        thumb.appendChild(like);
+      }
       tile.querySelector(".tcap").textContent = it.caption || fmtDate(it.createdAt);
       if (it.pending) {
         const bar = document.createElement("span");
@@ -258,6 +273,23 @@
   }
 
   function render() { renderHeader(); renderGrid(); }
+
+  // ---------- likes / sort ----------
+  async function toggleLike(id) {
+    const it = items.find((i) => i.id === id);
+    if (!it) return;
+    it.fav = !it.fav;
+    renderGrid();
+    if (it.fav) toast("Liked 💗");
+    try { await persist(it); }
+    catch (e) { console.error(e); it.fav = !it.fav; renderGrid(); toast("Couldn't save the like 😢"); }
+  }
+  $("#sortSel").value = sortBy;
+  $("#sortSel").onchange = (e) => {
+    sortBy = e.target.value;
+    try { localStorage.setItem("om_sort", sortBy); } catch {}
+    renderGrid();
+  };
 
   const fmtDate = (t) => {
     const d = new Date(t);
@@ -608,12 +640,23 @@
   }
 
   $("#viewer").querySelector("[data-close]").onclick = closeViewer;
+  function likeBurst() {
+    const b = $("#burst");
+    b.classList.remove("go");
+    void b.offsetWidth;
+    b.classList.add("go");
+  }
+  $("#mediaBox").addEventListener("dblclick", (e) => {
+    if (e.target.closest(".stk") || !editing) return;
+    if (!editing.fav) $("#favBtn").click();
+    likeBurst();
+  });
   $("#favBtn").onclick = async () => {
     editing.fav = !editing.fav;
     paintEditor();
     await commit();
     render();
-    if (editing?.fav) toast("Added to favorites 💗");
+    if (editing?.fav) toast("Liked 💗");
   };
   $("#saveBtn").onclick = async () => { await commit(); closeViewer(); render(); toast("Looking lovely ✨"); };
   $("#deleteBtn").onclick = async () => {
