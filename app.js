@@ -255,21 +255,41 @@
   }
 
   // ---------- add ----------
-  $("#addBtn").onclick = () => $("#fileInput").click();
-  $("#fileInput").onchange = async (e) => {
-    const files = [...e.target.files].filter((f) => /^(image|video)\//.test(f.type));
+  const EXT = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp", heic: "image/heic", heif: "image/heif",
+    mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", m4v: "video/mp4", "3gp": "video/3gpp" };
+  // Gallery/Files pickers sometimes give files without a type, so fall back to the extension.
+  function asMedia(f) {
+    if (/^(image|video)\//.test(f.type)) return f;
+    const mime = EXT[(f.name.split(".").pop() || "").toLowerCase()];
+    return mime ? new File([f], f.name, { type: mime, lastModified: f.lastModified }) : null;
+  }
+
+  $("#addBtn").onclick = () => {
+    $("#galleryTip").hidden = !/android/i.test(navigator.userAgent);
+    $("#addSheet").hidden = false;
+  };
+  $$("#addSheet [data-pick]").forEach((b) =>
+    (b.onclick = () => { $("#addSheet").hidden = true; $(b.dataset.pick).click(); })
+  );
+
+  async function addFiles(e) {
+    const picked = [...e.target.files];
     e.target.value = "";
-    if (!files.length) return;
-    let t = Date.now();
+    const files = picked.map(asMedia).filter(Boolean);
+    if (picked.length && !files.length) { toast("Only photos and videos can be added 🙏"); return; }
+    let n = 0;
     for (const f of files) {
-      const it = newItem(current, f, { createdAt: t++ });
-      try { await idb.put(it); items.unshift(it); }
+      // use the photo's own date when the phone provides it
+      const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
+      const it = newItem(current, f, { createdAt: when + n / 1000 });
+      try { await idb.put(it); items.push(it); n++; }
       catch (err) { console.error(err); toast("Not enough storage space 😢"); break; }
     }
     items.sort((a, b) => b.createdAt - a.createdAt);
     render();
-    toast(`Added ${files.length} to ${settings.studioName[current]} 💕`);
-  };
+    if (n) toast(`Added ${n} to ${settings.studioName[current]} 💕`);
+  }
+  ["#fileInput", "#galleryInput", "#cameraInput"].forEach((id) => ($(id).onchange = addFiles));
 
   // ---------- tabs / filters ----------
   function switchStudio(s) {

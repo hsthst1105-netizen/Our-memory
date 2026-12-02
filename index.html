@@ -77,6 +77,20 @@
 
   <button class="fab" id="addBtn" aria-label="Add photos"><span>＋</span></button>
   <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden />
+  <input type="file" id="galleryInput" multiple hidden />
+  <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
+
+  <!-- add sheet -->
+  <div class="modal sheet-modal" id="addSheet" hidden>
+    <div class="card add-card">
+      <h2>Add memories 📷</h2>
+      <button class="add-opt" data-pick="#galleryInput"><span class="ao-ic">🖼</span><span><b>Phone gallery</b><small>Choose from your Gallery or Files app</small></span></button>
+      <button class="add-opt" data-pick="#fileInput"><span class="ao-ic">✨</span><span><b>Photo picker</b><small>Quick picker (may show Google Photos)</small></span></button>
+      <button class="add-opt" data-pick="#cameraInput"><span class="ao-ic">📸</span><span><b>Take a photo</b><small>Open the camera</small></span></button>
+      <p class="note" id="galleryTip">Tip: on the file screen, tap <b>☰</b> and choose <b>Gallery</b>.</p>
+      <button class="mini ghost cancel-wide" data-close>Cancel</button>
+    </div>
+  </div>
   <input type="file" id="importInput" accept=".ourmemory,application/octet-stream" hidden />
 
   <!-- viewer / decorate -->

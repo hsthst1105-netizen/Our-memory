@@ -1,5 +1,5 @@
 // Cache the app shell so it opens offline (photos live in IndexedDB)
-const CACHE = "our-memory-v2";
+const CACHE = "our-memory-v3";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "icon.svg", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) =>
