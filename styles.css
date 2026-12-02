@@ -236,7 +236,7 @@ input { font: inherit; color: inherit; }
 .card .text-in { margin-bottom: 6px; }
 
 .toast {
-  position: fixed; left: 50%; bottom: 100px; translate: -50% 20px; opacity: 0; z-index: 60;
+  position: fixed; left: 50%; bottom: 100px; translate: -50% 20px; opacity: 0; z-index: 120;
   background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; font-size: 14px;
   transition: all .3s; pointer-events: none; white-space: nowrap;
 }
@@ -586,3 +586,32 @@ input { font: inherit; color: inherit; }
 .ih-wide { width: 100%; margin-bottom: 12px; padding: 14px; font-size: 16px; }
 .ih-arrow { margin-top: 6px; font-size: 34px; color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,.35); animation: bob 1s ease-in-out infinite; }
 @keyframes bob { 50% { transform: translateY(8px); } }
+
+/* hearts: outline = not liked, filled pink = liked */
+.hrt { width: 20px; height: 20px; fill: none; stroke: var(--pink-deep); stroke-width: 2.2; stroke-linejoin: round; transition: fill .15s, stroke .15s; }
+.tile .like { color: var(--pink-deep); }
+.tile .like.on { background: var(--pink-deep); }
+.tile .like.on .hrt { fill: #fff; stroke: #fff; }
+.icon-btn.fav .hrt { width: 24px; height: 24px; stroke: var(--ink-soft); }
+.icon-btn.fav.on .hrt { fill: var(--pink-deep); stroke: var(--pink-deep); }
+.icon-btn.fav.on { animation: pop-like .35s ease; }
+.sv-heart .hrt { width: 28px; height: 28px; stroke: #fff; }
+.sv-heart.on .hrt { fill: var(--pink-deep); stroke: var(--pink-deep); }
+
+/* reply box: stays above the keyboard, text clearly visible */
+.story .sv-foot { bottom: var(--kb, 0px); transition: bottom .15s ease; }
+.sv-reply textarea { flex: 1; min-width: 0; min-height: 44px; max-height: 110px; padding: 11px 16px; border-radius: 22px; resize: none;
+  border: 1.5px solid rgba(255,255,255,.8); background: rgba(0,0,0,.35); color: #fff; font: 500 16px/1.35 Quicksand, "Noto Sans KR", sans-serif; outline: none; overflow-y: auto; }
+.sv-reply textarea::placeholder { color: rgba(255,255,255,.8); }
+.story.typing .sv-reply textarea { background: rgba(0,0,0,.65); border-color: #fff; }
+.story.typing .sv-heart { display: grid; }
+.story .sv-send { display: none; }
+.story.typing.has-text .sv-send { display: grid; }
+.story.typing.has-text .sv-heart { display: none; }
+.sv-send:disabled { opacity: .5; }
+.sv-sent { position: absolute; left: 50%; top: 40%; z-index: 4; translate: -50% 0; padding: 12px 20px; border-radius: 999px; background: rgba(255,255,255,.95);
+  color: var(--ink); font-weight: 800; font-size: 16px; white-space: nowrap; box-shadow: 0 8px 24px rgba(0,0,0,.3); opacity: 0; pointer-events: none; }
+.sv-sent.bad { background: #e5484d; color: #fff; }
+.sv-sent.show { animation: sent 1.8s ease; }
+@keyframes sent { 0% { opacity: 0; transform: translateY(14px) scale(.9); } 15%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-10px); } }
+.story.typing:not(.has-text) .sv-send { display: none; }

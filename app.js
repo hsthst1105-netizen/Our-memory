@@ -266,6 +266,7 @@
   const tileCache = new Map(); // id -> { sig, el }
   const tileSig = (it) => JSON.stringify([thumbFor(it) || urlFor(it), it.type, it.filter, it.stickers, it.caption, it.createdAt, !!it.pending, rotOf(it)]);
 
+  const HEART = '<svg viewBox="0 0 24 24" class="hrt"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
   function setLike(el, fav) {
     const like = el.querySelector(".like");
     if (!like) return;
@@ -273,7 +274,6 @@
     like.classList.remove("quiet");
     like.classList.toggle("on", !!fav);
     like.setAttribute("aria-label", fav ? "Unlike" : "Like");
-    like.textContent = fav ? "💗" : "🤍";
   }
 
   function makeTile(it) {
@@ -326,11 +326,11 @@
       const like = document.createElement("span");
       like.className = "like";
       like.setAttribute("role", "button");
-      like.textContent = "🤍";
+      like.innerHTML = HEART;
       like.setAttribute("aria-label", "Like");
       like.onclick = (e) => { e.stopPropagation(); toggleLike(it.id); };
       thumb.appendChild(like);
-      if (it.fav) { like.classList.add("on", "quiet"); like.textContent = "💗"; like.setAttribute("aria-label", "Unlike"); }
+      if (it.fav) { like.classList.add("on", "quiet"); like.setAttribute("aria-label", "Unlike"); }
     }
     tile.querySelector(".tcap").textContent = it.caption || fmtDate(it.createdAt);
     if (it.pending) {
@@ -818,7 +818,8 @@
     }
     m.style.rotate = r ? r + "deg" : "";
     $("#captionView").textContent = editing.caption;
-    $("#favBtn").textContent = editing.fav ? "💗" : "🤍";
+    $("#favBtn").classList.toggle("on", !!editing.fav);
+    $("#favBtn").setAttribute("aria-label", editing.fav ? "Unlike" : "Like");
     $$("#frameOpts .opt").forEach((b) => b.classList.toggle("active", b.dataset.id === editing.frame));
     $$("#filterOpts .opt").forEach((b) => b.classList.toggle("active", b.dataset.id === editing.filter));
 
@@ -1849,6 +1850,7 @@
     const seen = $("#svSeen");
     const mine = x && (mode === "cloud" ? x.by === myUid() : iAm === x.person);
     $("#svKeep").hidden = !mine;
+    paintStoryHeart();
     $("#svReply").hidden = !(x && !mine && mode === "cloud");
     const n = x && x.replies ? x.replies.length : 0;
     $("#svRCount").hidden = !(mine && n);
@@ -1865,24 +1867,73 @@
   // ----- replies / reactions -----
   const QUICK = ["💗", "😍", "😂", "😮", "🥺", "🔥"];
   $("#svQuick").innerHTML = QUICK.map((e) => `<button type="button" data-q="${e}">${e}</button>`).join("");
+  function svNotice(msg, bad) {
+    const n = $("#svSent");
+    n.textContent = msg;
+    n.classList.toggle("bad", !!bad);
+    n.classList.remove("show"); void n.offsetWidth; n.classList.add("show");
+  }
+  const likedByMe = (x) => !!(x && (x.replies || []).some((r) => r.from === myUid() && r.text === "💗"));
+  function paintStoryHeart() {
+    const x = SV.list[SV.idx];
+    const on = likedByMe(x);
+    $("#svHeart").classList.toggle("on", on);
+    $("#svHeart").setAttribute("aria-label", on ? "You liked this story" : "Like this story");
+  }
   async function sendReply(text) {
     const x = SV.list[SV.idx];
-    if (!x || !text.trim() || mode !== "cloud") return;
+    text = (text || "").trim().slice(0, 200);
+    if (!x || !text || mode !== "cloud") return false;
+    const other = settings.personName[x.person] || "";
     try {
-      await cloud.addReply(x.id, text.trim().slice(0, 200));
-      toast(text.length <= 2 ? `Sent ${text} 💌` : "Message sent 💌");
-    } catch (e) { console.error(e); toast("Couldn't send 😢"); }
+      await cloud.addReply(x.id, text);
+      x.replies = [...(x.replies || []), { from: myUid(), text, at: Date.now() }];
+      svNotice(text === "💗" ? `💗 Liked ${other}'s story` : `✓ Sent to ${other}`);
+      paintStoryHeart();
+      return true;
+    } catch (e) {
+      console.error(e);
+      svNotice("Couldn't send. Check your internet 😢", true);
+      return false;
+    }
   }
   $$("#svQuick [data-q]").forEach((b) => (b.onclick = () => { sendReply(b.dataset.q); $("#svReplyIn").blur(); }));
-  $("#svHeart").onclick = () => { sendReply("💗"); $("#svHeart").classList.remove("pop"); void $("#svHeart").offsetWidth; $("#svHeart").classList.add("pop"); };
-  $("#svReply").onsubmit = (e) => {
-    e.preventDefault();
-    const v = $("#svReplyIn").value;
-    $("#svReplyIn").value = "";
-    $("#svReplyIn").blur();
-    sendReply(v);
+  $("#svHeart").onclick = () => {
+    const h = $("#svHeart");
+    if (likedByMe(SV.list[SV.idx])) { svNotice("You already liked this 💗"); return; }
+    h.classList.add("on");
+    h.classList.remove("pop"); void h.offsetWidth; h.classList.add("pop");
+    sendReply("💗");
   };
-  $("#svReplyIn").addEventListener("focus", () => { setPaused(true); $("#storyViewer").classList.add("typing"); });
+  async function submitReply() {
+    const box = $("#svReplyIn"), v = box.value;
+    if (!v.trim()) return;
+    $("#svSend").disabled = true;
+    const ok = await sendReply(v);
+    $("#svSend").disabled = false;
+    if (ok) { box.value = ""; growReply(); box.blur(); }
+  }
+  $("#svSend").onclick = submitReply;
+  $("#svReplyIn").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitReply(); } });
+  function growReply() {
+    const t = $("#svReplyIn");
+    t.style.height = "auto";
+    t.style.height = Math.min(110, t.scrollHeight) + "px";
+    $("#storyViewer").classList.toggle("has-text", !!t.value.trim());
+  }
+  $("#svReplyIn").addEventListener("input", growReply);
+  // keep the reply box above the phone keyboard
+  function keyboardLift() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    $("#storyViewer").style.setProperty("--kb", kb + "px");
+  }
+  if (window.visualViewport) {
+    visualViewport.addEventListener("resize", keyboardLift);
+    visualViewport.addEventListener("scroll", keyboardLift);
+  }
+  $("#svReplyIn").addEventListener("focus", () => { setPaused(true, false); $("#storyViewer").classList.add("typing"); });
   $("#svReplyIn").addEventListener("blur", () => {
     // wait a moment so a tap on the send button or a quick reaction still lands before they hide
     setTimeout(() => {
@@ -1892,7 +1943,7 @@
     }, 200);
   });
   // tapping send / a reaction must not close the keyboard first
-  $$("#svReply button").forEach((b) => b.addEventListener("pointerdown", (e) => e.preventDefault()));
+  $$("#svReply button").forEach((b) => b.addEventListener("pointerdown", (e) => { if (document.activeElement === $("#svReplyIn")) e.preventDefault(); }));
   function paintReplies() {
     const x = SV.list[SV.idx];
     const list = (x && x.replies) || [];
@@ -1907,7 +1958,7 @@
       row.querySelector(".sv-r-ago").textContent = agoText(r.at);
     });
   }
-  $("#svRCount").onclick = () => { setPaused(true); paintReplies(); $("#svReplies").hidden = false; };
+  $("#svRCount").onclick = () => { setPaused(true, false); paintReplies(); $("#svReplies").hidden = false; };
   $("#svRepliesClose").onclick = () => { $("#svReplies").hidden = true; setPaused(false); };
 
   // A toast when the partner replies to one of my stories.
@@ -1959,11 +2010,12 @@
     if (SV.idx > 0) SV.idx--;
     showStory();
   }
-  function setPaused(on) {
+  // hideUi: press-and-hold hides the bars; typing or reading replies keeps them visible
+  function setPaused(on, hideUi = true) {
     SV.paused = on;
     const v = $("#svMedia video");
     if (v) on ? v.pause() : v.play().catch(() => {});
-    $("#storyViewer").classList.toggle("holding", on);
+    $("#storyViewer").classList.toggle("holding", on && hideUi);
   }
 
   // tap left/right, hold to pause, swipe down to close

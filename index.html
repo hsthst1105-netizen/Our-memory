@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="google" content="notranslate" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
   <meta name="theme-color" content="#ff8fab" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Our Memory" />
@@ -131,7 +131,7 @@
       <div class="bar-btns">
         <button class="icon-btn" id="rotBtn" aria-label="Rotate 90°">⟳</button>
         <button class="icon-btn" id="fsBtn" aria-label="Full screen" hidden>⛶</button>
-        <button class="icon-btn" id="favBtn" aria-label="Favorite">🤍</button>
+        <button class="icon-btn fav" id="favBtn" aria-label="Like"><svg viewBox="0 0 24 24" class="hrt"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button>
       </div>
     </div>
 
@@ -208,7 +208,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-23</p>
+      <p class="note version">App version 2026.12.02-24</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -411,15 +411,17 @@
       <div class="sv-foot">
         <div class="sv-seen" id="svSeen" hidden></div>
         <button class="sv-rcount" id="svRCount" hidden></button>
-        <form class="sv-reply" id="svReply" hidden>
+        <div class="sv-reply" id="svReply" role="group" aria-label="Reply" hidden>
           <div class="sv-quick" id="svQuick"></div>
           <div class="sv-reply-row">
-            <input id="svReplyIn" maxlength="200" placeholder="Send a message…" autocomplete="off" />
-            <button type="button" class="sv-heart" id="svHeart" aria-label="Send a heart">💗</button>
-            <button type="submit" class="sv-send" id="svSend" aria-label="Send">➤</button>
+            <textarea id="svReplyIn" rows="1" maxlength="200" placeholder="Send a message…" autocomplete="off" autocorrect="on"
+              enterkeyhint="send" data-form-type="other" data-lpignore="true" aria-label="Message"></textarea>
+            <button type="button" class="sv-heart" id="svHeart" aria-label="Like this story"><svg viewBox="0 0 24 24" class="hrt"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 8 3.4 4.5 7 4.5c2.1 0 3.6 1.2 5 3 1.4-1.8 2.9-3 5-3 3.6 0 5.6 3.5 4.3 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg></button>
+            <button type="button" class="sv-send" id="svSend" aria-label="Send">➤</button>
           </div>
-        </form>
+        </div>
       </div>
+      <div class="sv-sent" id="svSent" aria-live="polite"></div>
       <div class="sv-replies" id="svReplies" hidden>
         <div class="sv-replies-card">
           <div class="sv-replies-head"><b>Replies 💬</b><button class="sv-btn dark" id="svRepliesClose">✕</button></div>
