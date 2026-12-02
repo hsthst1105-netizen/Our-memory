@@ -647,13 +647,13 @@
     editing = { ...it, stickers: it.stickers.map((s) => ({ ...s })) };
     selSticker = -1;
     const box = $("#mediaBox");
-    box.querySelectorAll("img,video").forEach((n) => n.remove());
+    box.querySelectorAll("img,video,.vc,.vc-big").forEach((n) => n.remove());
+    box.classList.remove("vc-hide", "vc-narrow");
     let m;
     if (it.type === "video") {
       m = document.createElement("video");
-      m.controls = true; m.playsInline = true; m.loop = true; m.autoplay = true;
-      // the app's own ⛶ button is used instead of the browser's full screen
-      m.setAttribute("controlslist", "nofullscreen noremoteplayback");
+      // the app draws its own controls (so full screen stays inside the app)
+      m.controls = false; m.playsInline = true; m.loop = true; m.autoplay = true;
       m.disablePictureInPicture = true;
     } else {
       m = document.createElement("img");
@@ -674,6 +674,7 @@
       m.src = full;
     }
     box.prepend(m);
+    if (it.type === "video") setupVideoControls(m);
     $("#viewerDate").textContent = fmtDate(it.createdAt);
     $("#captionIn").value = it.caption;
     $("#downloadBtn").textContent = it.type === "video" ? "⬇ Original" : "⬇ Save";
@@ -687,8 +688,96 @@
     paintEditor();
   }
 
+  // ---------- video controls ----------
+  const ICON = {
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="1.3"/><rect x="13.8" y="5" width="4.2" height="14" rx="1.3"/></svg>',
+    sound: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    mute: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 19V5L7.5 9.5H4z"/><path d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+    full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+    unfull: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
+  };
+  const fmtTime = (s) => {
+    if (!isFinite(s)) return "0:00";
+    s = Math.max(0, Math.floor(s));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  };
+  let vcTimer = 0;
+  function setupVideoControls(v) {
+    const box = $("#mediaBox");
+    const big = document.createElement("button");
+    big.className = "vc-big";
+    big.setAttribute("aria-label", "Play");
+    big.innerHTML = ICON.play;
+    const bar = document.createElement("div");
+    bar.className = "vc";
+    bar.innerHTML = `
+      <button class="vc-btn vc-play" aria-label="Play"></button>
+      <span class="vc-time"><span class="vc-cur">0:00</span> / <span class="vc-dur">0:00</span></span>
+      <input class="vc-seek" type="range" min="0" max="1000" value="0" aria-label="Seek" />
+      <button class="vc-btn vc-snd" aria-label="Sound"></button>
+      <button class="vc-btn vc-full" aria-label="Full screen"></button>`;
+    box.append(big, bar);
+    const q = (s) => bar.querySelector(s);
+    const seek = q(".vc-seek");
+    let dragging = false;
+
+    const show = () => {
+      box.classList.remove("vc-hide");
+      clearTimeout(vcTimer);
+      if (!v.paused) vcTimer = setTimeout(() => { if (!dragging && !v.paused) box.classList.add("vc-hide"); }, 2600);
+    };
+    const paint = () => {
+      const playing = !v.paused;
+      q(".vc-play").innerHTML = playing ? ICON.pause : ICON.play;
+      q(".vc-play").setAttribute("aria-label", playing ? "Pause" : "Play");
+      big.hidden = playing;
+      q(".vc-snd").innerHTML = v.muted ? ICON.mute : ICON.sound;
+      q(".vc-full").innerHTML = isFull() ? ICON.unfull : ICON.full;
+      q(".vc-full").setAttribute("aria-label", isFull() ? "Exit full screen" : "Full screen");
+      box.classList.toggle("vc-narrow", box.clientWidth < 250 && !isFull());
+    };
+    const tick = () => {
+      q(".vc-cur").textContent = fmtTime(v.currentTime);
+      q(".vc-dur").textContent = fmtTime(v.duration);
+      if (!dragging && v.duration) {
+        seek.value = Math.round((v.currentTime / v.duration) * 1000);
+        seek.style.setProperty("--p", seek.value / 10 + "%");
+      }
+    };
+    const toggle = () => (v.paused ? v.play().catch(() => {}) : v.pause());
+
+    v.addEventListener("play", () => { paint(); show(); });
+    v.addEventListener("pause", () => { paint(); show(); });
+    v.addEventListener("volumechange", paint);
+    v.addEventListener("timeupdate", tick);
+    v.addEventListener("loadedmetadata", () => { tick(); paint(); });
+    q(".vc-play").onclick = (e) => { e.stopPropagation(); toggle(); };
+    big.onclick = (e) => { e.stopPropagation(); v.play().catch(() => {}); };
+    q(".vc-snd").onclick = (e) => { e.stopPropagation(); v.muted = !v.muted; show(); };
+    q(".vc-full").onclick = (e) => { e.stopPropagation(); isFull() ? exitFull() : enterFull(); paint(); show(); };
+    seek.addEventListener("pointerdown", (e) => { e.stopPropagation(); dragging = true; show(); });
+    seek.addEventListener("input", () => {
+      seek.style.setProperty("--p", seek.value / 10 + "%");
+      if (v.duration) { v.currentTime = (seek.value / 1000) * v.duration; q(".vc-cur").textContent = fmtTime(v.currentTime); }
+    });
+    seek.addEventListener("change", () => { dragging = false; show(); });
+    bar.addEventListener("click", (e) => e.stopPropagation());
+    // tapping the video: first shows the controls, then plays / pauses
+    v.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (box.classList.contains("vc-hide")) show();
+      else { toggle(); show(); }
+    });
+    v._vcPaint = paint;
+    paint();
+    tick();
+    show();
+  }
+
   function closeViewer() {
     exitFull();
+    clearTimeout(vcTimer);
     $("#viewer").hidden = true;
     document.body.style.overflow = "";
     $("#mediaBox").querySelectorAll("video").forEach((v) => v.pause());
@@ -821,7 +910,7 @@
     $("#fsClose").hidden = false;
     document.querySelector('meta[name="theme-color"]').setAttribute("content", "#000000");
     const v = $("#mediaBox video");
-    if (v) v.play().catch(() => {});
+    if (v) { v.play().catch(() => {}); if (v._vcPaint) v._vcPaint(); }
   }
   function exitFull() {
     if (!isFull()) return;
@@ -829,12 +918,14 @@
     $("#fsClose").hidden = true;
     applyTheme();
     paintEditor();
+    const v = $("#mediaBox video");
+    if (v && v._vcPaint) v._vcPaint();
   }
   $("#fsBtn").onclick = enterFull;
   $("#fsClose").onclick = exitFull;
   // a tap on a full-screen photo also closes it (video taps belong to its controls)
   $("#mediaBox").addEventListener("click", (e) => {
-    if (isFull() && e.target.tagName !== "VIDEO") exitFull();
+    if (isFull() && !e.target.closest("video, .vc, .vc-big")) exitFull();
   });
   $("#mediaBox").addEventListener("dblclick", (e) => {
     if (e.target.closest(".stk") || !editing || editing.type === "video") return;

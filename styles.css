@@ -370,3 +370,28 @@ input { font: inherit; color: inherit; }
   font-size: 22px; font-weight: 700; color: #fff; background: rgba(0,0,0,.55);
   border: 1.5px solid rgba(255,255,255,.4); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
 }
+
+/* the app's own video controls */
+.vc { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; gap: 6px;
+  padding: 18px 8px 6px; color: #fff; background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0));
+  transition: opacity .25s ease; }
+.vc-btn { width: 34px; height: 34px; flex: none; display: grid; place-items: center; border-radius: 50%; color: #fff; }
+.vc-btn:active { background: rgba(255,255,255,.18); }
+.vc-btn svg, .vc-big svg { width: 20px; height: 20px; fill: currentColor; }
+.vc-time { font-size: 12px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+.vc-seek { flex: 1; min-width: 40px; height: 22px; margin: 0; background: transparent; -webkit-appearance: none; appearance: none; --p: 0%; }
+.vc-seek::-webkit-slider-runnable-track { height: 4px; border-radius: 4px; background: linear-gradient(to right, var(--pink) var(--p), rgba(255,255,255,.4) var(--p)); }
+.vc-seek::-moz-range-track { height: 4px; border-radius: 4px; background: rgba(255,255,255,.4); }
+.vc-seek::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--pink); }
+.vc-seek::-webkit-slider-thumb { -webkit-appearance: none; width: 15px; height: 15px; margin-top: -5.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--pink-deep); }
+.vc-seek::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px var(--pink-deep); }
+.vc-big { position: absolute; left: 50%; top: 50%; translate: -50% -50%; z-index: 6; width: 64px; height: 64px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(251, 111, 146, .85); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.vc-big svg { width: 30px; height: 30px; margin-left: 4px; }
+.vc-big[hidden] { display: none; }
+.media-box.vc-hide .vc { opacity: 0; pointer-events: none; }
+.media-box.vc-narrow .vc-time { display: none; }
+#viewer.full .vc { padding: 28px 16px calc(14px + env(safe-area-inset-bottom)); gap: 10px; }
+#viewer.full .vc-btn { width: 42px; height: 42px; }
+#viewer.full .vc-btn svg { width: 24px; height: 24px; }
+#viewer.full .vc-time { font-size: 14px; }
