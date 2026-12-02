@@ -1,6 +1,6 @@
-// 앱 화면을 캐시해서 오프라인에서도 열리게 해요 (사진은 IndexedDB에 있어요)
-const CACHE = "our-memory-v1";
-const SHELL = ["./", "index.html", "styles.css", "app.js", "icon.svg", "manifest.webmanifest"];
+// Cache the app shell so it opens offline (photos live in IndexedDB)
+const CACHE = "our-memory-v2";
+const SHELL = ["./", "index.html", "styles.css", "app.js", "icon.svg", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (e) =>
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()))

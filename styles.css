@@ -9,7 +9,7 @@
   --line: #f6d8e0;
   --shadow: 0 8px 24px rgba(251, 111, 146, 0.18);
   --radius: 22px;
-  --font: "Noto Sans KR", system-ui, -apple-system, sans-serif;
+  --font: "Quicksand", "Noto Sans KR", system-ui, -apple-system, sans-serif;
   --cute: "Gaegu", "Noto Sans KR", cursive;
 }
 :root[data-theme="peach"] { --pink: #ffab76; --pink-deep: #ff8a4c; --pink-soft: #ffeadb; --line: #f8dcc8; }
@@ -241,3 +241,10 @@ input { font: inherit; color: inherit; }
   transition: all .3s; pointer-events: none; white-space: nowrap;
 }
 .toast.show { opacity: 1; translate: -50% 0; }
+
+.note { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--ink-soft); }
+.share-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.progress { font-size: 13px; color: var(--pink-deep); font-weight: 700; }
+#installBtn { align-self: flex-start; }
+.row2 .field { min-width: 0; }
+.field input { width: 100%; }

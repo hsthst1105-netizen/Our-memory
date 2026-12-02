@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -9,20 +9,21 @@
   <title>Our Memory</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Quicksand:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="bg-hearts" aria-hidden="true"></div>
 
   <main class="app">
-    <!-- 커플 헤더 -->
+    <!-- couple header -->
     <header class="couple">
       <div class="couple-top">
         <span class="logo">Our Memory</span>
-        <button class="icon-btn" id="settingsBtn" aria-label="설정">⚙️</button>
+        <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙️</button>
       </div>
       <div class="pair">
         <button class="person" data-studio="emma">
@@ -38,17 +39,17 @@
           <span class="pname" id="pname-hong">Hong</span>
         </button>
       </div>
-      <p class="since" id="since">우리의 시작일을 설정해줘 💕</p>
+      <p class="since" id="since">Set the day it all began 💕</p>
     </header>
 
-    <!-- 사진관 탭 -->
+    <!-- studio tabs -->
     <nav class="tabs" role="tablist">
       <button class="tab active" data-studio="emma" role="tab">
-        <span class="tab-name" id="tab-emma">Emma 사진관</span>
+        <span class="tab-name" id="tab-emma">Emma's Studio</span>
         <span class="count" id="count-emma">0</span>
       </button>
       <button class="tab" data-studio="hong" role="tab">
-        <span class="tab-name" id="tab-hong">Hong 사진관</span>
+        <span class="tab-name" id="tab-hong">Hong's Studio</span>
         <span class="count" id="count-hong">0</span>
       </button>
     </nav>
@@ -56,33 +57,34 @@
     <section class="studio">
       <div class="studio-head">
         <h1 class="studio-title">
-          <span id="studioTitle">Emma 사진관</span>
-          <button class="pencil" id="renameStudio" aria-label="사진관 이름 바꾸기">✏️</button>
+          <span id="studioTitle">Emma's Studio</span>
+          <button class="pencil" id="renameStudio" aria-label="Rename studio">✏️</button>
         </h1>
         <div class="filters">
-          <button class="chip active" data-show="all">전체</button>
-          <button class="chip" data-show="image">사진</button>
-          <button class="chip" data-show="video">영상</button>
+          <button class="chip active" data-show="all">All</button>
+          <button class="chip" data-show="image">Photos</button>
+          <button class="chip" data-show="video">Videos</button>
           <button class="chip" data-show="fav">💗</button>
         </div>
       </div>
       <div class="grid" id="grid"></div>
       <div class="empty" id="empty" hidden>
         <div class="empty-emoji">📷</div>
-        <p>아직 추억이 없어요<br />아래 <b>＋</b> 버튼으로 사진·영상을 추가해봐요</p>
+        <p>No memories yet<br />Tap <b>＋</b> below to add photos &amp; videos</p>
       </div>
     </section>
   </main>
 
-  <button class="fab" id="addBtn" aria-label="사진 추가"><span>＋</span></button>
+  <button class="fab" id="addBtn" aria-label="Add photos"><span>＋</span></button>
   <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden />
+  <input type="file" id="importInput" accept=".ourmemory,application/octet-stream" hidden />
 
-  <!-- 뷰어 / 꾸미기 -->
+  <!-- viewer / decorate -->
   <div class="sheet" id="viewer" hidden>
     <div class="sheet-bar">
-      <button class="icon-btn" data-close aria-label="닫기">✕</button>
+      <button class="icon-btn" data-close aria-label="Close">✕</button>
       <div class="bar-title" id="viewerDate"></div>
-      <button class="icon-btn" id="favBtn" aria-label="좋아요">🤍</button>
+      <button class="icon-btn" id="favBtn" aria-label="Favorite">🤍</button>
     </div>
 
     <div class="stage-wrap">
@@ -96,62 +98,76 @@
 
     <div class="editor" id="editor">
       <div class="ed-tabs">
-        <button class="ed-tab active" data-pane="frame">프레임</button>
-        <button class="ed-tab" data-pane="filter">필터</button>
-        <button class="ed-tab" data-pane="sticker">스티커</button>
-        <button class="ed-tab" data-pane="text">글쓰기</button>
+        <button class="ed-tab active" data-pane="frame">Frame</button>
+        <button class="ed-tab" data-pane="filter">Filter</button>
+        <button class="ed-tab" data-pane="sticker">Stickers</button>
+        <button class="ed-tab" data-pane="text">Note</button>
       </div>
       <div class="pane" data-pane="frame"><div class="opts" id="frameOpts"></div></div>
       <div class="pane" data-pane="filter" hidden><div class="opts" id="filterOpts"></div></div>
       <div class="pane" data-pane="sticker" hidden>
         <div class="opts stickers-pick" id="stickerOpts"></div>
         <div class="sticker-tools" id="stickerTools" hidden>
-          <label>크기 <input type="range" id="stickerSize" min="24" max="160" /></label>
-          <label>회전 <input type="range" id="stickerRot" min="-180" max="180" /></label>
-          <button class="mini danger" id="stickerDel">삭제</button>
+          <label>Size <input type="range" id="stickerSize" min="24" max="160" /></label>
+          <label>Rotate <input type="range" id="stickerRot" min="-180" max="180" /></label>
+          <button class="mini danger" id="stickerDel">Remove</button>
         </div>
-        <p class="hint">스티커를 탭해서 추가하고, 드래그해서 옮겨요</p>
+        <p class="hint">Tap a sticker to add it, drag to move it</p>
       </div>
       <div class="pane" data-pane="text" hidden>
-        <input class="text-in" id="captionIn" maxlength="40" placeholder="한 줄 메모를 남겨요 ✍️" />
+        <input class="text-in" id="captionIn" maxlength="40" placeholder="Write a little note ✍️" />
       </div>
       <div class="ed-actions">
-        <button class="mini ghost danger" id="deleteBtn">🗑 삭제</button>
-        <button class="mini ghost" id="moveBtn">↔ 옮기기</button>
-        <button class="mini ghost" id="avatarBtn">👤 프로필</button>
-        <button class="mini ghost" id="downloadBtn">⬇ 저장</button>
-        <button class="mini primary" id="saveBtn">완료 💗</button>
+        <button class="mini ghost danger" id="deleteBtn">🗑 Delete</button>
+        <button class="mini ghost" id="moveBtn">↔ Move</button>
+        <button class="mini ghost" id="avatarBtn">👤 Profile</button>
+        <button class="mini ghost" id="downloadBtn">⬇ Save</button>
+        <button class="mini primary" id="saveBtn">Done 💗</button>
       </div>
     </div>
   </div>
 
-  <!-- 설정 -->
+  <!-- settings -->
   <div class="modal" id="settings" hidden>
     <div class="card">
-      <h2>우리 설정 💞</h2>
-      <label class="field"><span>첫 번째 사진관 이름</span><input id="setStudioEmma" maxlength="20" /></label>
-      <label class="field"><span>두 번째 사진관 이름</span><input id="setStudioHong" maxlength="20" /></label>
+      <h2>Our settings 💞</h2>
+      <label class="field"><span>First studio name</span><input id="setStudioEmma" maxlength="20" /></label>
+      <label class="field"><span>Second studio name</span><input id="setStudioHong" maxlength="20" /></label>
       <div class="row2">
-        <label class="field"><span>왼쪽 이름</span><input id="setNameEmma" maxlength="12" /></label>
-        <label class="field"><span>오른쪽 이름</span><input id="setNameHong" maxlength="12" /></label>
+        <label class="field"><span>Left name</span><input id="setNameEmma" maxlength="12" /></label>
+        <label class="field"><span>Right name</span><input id="setNameHong" maxlength="12" /></label>
       </div>
-      <label class="field"><span>우리가 시작한 날</span><input type="date" id="setStart" /></label>
-      <div class="field"><span>테마 색</span><div class="themes" id="themes"></div></div>
+      <label class="field"><span>The day we started</span><input type="date" id="setStart" /></label>
+      <div class="field"><span>Theme color</span><div class="themes" id="themes"></div></div>
+      <div class="field">
+        <span>Share memories 💌</span>
+        <p class="note">Photos live only on this phone. Export them as one file, send it to your partner, and they tap <b>Import</b>.</p>
+        <div class="share-row">
+          <button class="mini ghost" id="exportBtn">📤 Export all</button>
+          <button class="mini ghost" id="importBtn">📥 Import</button>
+        </div>
+        <div class="progress" id="progress" hidden></div>
+      </div>
+      <div class="field" id="installField">
+        <span>Install the app 📲</span>
+        <button class="mini ghost" id="installBtn">Add to home screen</button>
+        <p class="note" id="installNote" hidden></p>
+      </div>
       <div class="card-actions">
-        <button class="mini ghost" data-close>취소</button>
-        <button class="mini primary" id="settingsSave">저장</button>
+        <button class="mini ghost" data-close>Cancel</button>
+        <button class="mini primary" id="settingsSave">Save</button>
       </div>
     </div>
   </div>
 
-  <!-- 이름 바꾸기 -->
+  <!-- rename -->
   <div class="modal" id="rename" hidden>
     <div class="card">
-      <h2>사진관 이름 바꾸기 ✏️</h2>
+      <h2>Rename studio ✏️</h2>
       <input class="text-in" id="renameIn" maxlength="20" />
       <div class="card-actions">
-        <button class="mini ghost" data-close>취소</button>
-        <button class="mini primary" id="renameSave">바꾸기</button>
+        <button class="mini ghost" data-close>Cancel</button>
+        <button class="mini primary" id="renameSave">Rename</button>
       </div>
     </div>
   </div>

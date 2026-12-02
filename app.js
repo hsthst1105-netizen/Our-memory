@@ -1,27 +1,27 @@
-/* Our Memory — 커플 사진관 앱
- * 사진·영상은 이 기기의 IndexedDB에 저장되고, 설정은 localStorage에 저장돼요.
- * media/manifest.json 이 있으면 처음 실행할 때 그 안의 사진을 한 번 가져와요.
+/* Our Memory — a couple photo studio app
+ * Photos and videos are stored in this device's IndexedDB; settings in localStorage.
+ * If media/manifest.json exists, its files are imported once on first launch.
  */
 (() => {
   "use strict";
 
-  // ---------- 상수 ----------
+  // ---------- constants ----------
   const STUDIOS = ["emma", "hong"];
   const FRAMES = [
-    { id: "polaroid", label: "폴라로이드" },
-    { id: "heart", label: "러블리 💗" },
-    { id: "film", label: "필름 🎞" },
-    { id: "round", label: "둥글게" },
-    { id: "none", label: "없음" },
+    { id: "polaroid", label: "Polaroid" },
+    { id: "heart", label: "Lovely 💗" },
+    { id: "film", label: "Film 🎞" },
+    { id: "round", label: "Rounded" },
+    { id: "none", label: "None" },
   ];
   const FILTERS = [
-    { id: "none", label: "원본", css: "none" },
-    { id: "warm", label: "따뜻하게", css: "sepia(.22) saturate(1.25) brightness(1.03)" },
-    { id: "pink", label: "핑크빛", css: "saturate(1.3) hue-rotate(-12deg) brightness(1.06)" },
-    { id: "vintage", label: "빈티지", css: "sepia(.5) contrast(.9) brightness(1.06)" },
-    { id: "clear", label: "선명하게", css: "contrast(1.15) saturate(1.2)" },
-    { id: "cool", label: "쿨톤", css: "hue-rotate(12deg) saturate(.9) brightness(1.05)" },
-    { id: "mono", label: "흑백", css: "grayscale(1) contrast(1.05)" },
+    { id: "none", label: "Original", css: "none" },
+    { id: "warm", label: "Warm", css: "sepia(.22) saturate(1.25) brightness(1.03)" },
+    { id: "pink", label: "Rosy", css: "saturate(1.3) hue-rotate(-12deg) brightness(1.06)" },
+    { id: "vintage", label: "Vintage", css: "sepia(.5) contrast(.9) brightness(1.06)" },
+    { id: "clear", label: "Vivid", css: "contrast(1.15) saturate(1.2)" },
+    { id: "cool", label: "Cool", css: "hue-rotate(12deg) saturate(.9) brightness(1.05)" },
+    { id: "mono", label: "B&W", css: "grayscale(1) contrast(1.05)" },
   ];
   const STICKERS = ["💗", "💕", "💖", "😘", "🥰", "😍", "✨", "⭐", "🌸", "🌷", "🎀", "🧸", "🍓", "🍰", "☕", "🎈", "👑", "💍", "🐰", "🐻", "🌙", "☁️", "🦋", "💌", "📸", "LOVE", "XOXO"];
   const THEMES = [
@@ -35,9 +35,9 @@
   const $ = (s) => document.querySelector(s);
   const $$ = (s) => [...document.querySelectorAll(s)];
 
-  // ---------- 설정 ----------
+  // ---------- settings ----------
   const DEFAULT_SETTINGS = {
-    studioName: { emma: "Emma 사진관", hong: "Hong 사진관" },
+    studioName: { emma: "Emma's Studio", hong: "Hong's Studio" },
     personName: { emma: "Emma", hong: "Hong" },
     avatar: { emma: null, hong: null },
     startDate: "",
@@ -98,7 +98,7 @@
     setKV: (k, v) => tx("kv", "readwrite", (s) => s.put(v, k)),
   };
 
-  // ---------- 상태 ----------
+  // ---------- state ----------
   let items = [];
   let current = "emma";
   let show = "all";
@@ -125,7 +125,7 @@
     };
   }
 
-  // 처음 실행: media/manifest.json 의 사진 가져오기
+  // First launch: import files listed in media/manifest.json
   async function seedOnce() {
     try {
       if (await idb.getKV("seeded")) return;
@@ -147,7 +147,7 @@
     }
   }
 
-  // ---------- 렌더 ----------
+  // ---------- render ----------
   function applyTheme() {
     document.documentElement.dataset.theme = settings.theme;
     const c = THEMES.find((t) => t.id === settings.theme)?.color || "#ff8fab";
@@ -180,11 +180,11 @@
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const days = Math.floor((today - start) / 86400000) + 1;
       $("#dday").textContent = days > 0 ? `D+${days}` : `D${days - 1}`;
-      const [y, m, d] = settings.startDate.split("-");
-      since.textContent = `${+y}년 ${+m}월 ${+d}일부터 함께 💕`;
+      const when = start.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+      since.textContent = `Together since ${when} 💕`;
     } else {
       $("#dday").textContent = "D+?";
-      since.innerHTML = '<button id="setStartLink">우리의 시작일을 설정해줘 💕</button>';
+      since.innerHTML = '<button id="setStartLink">Set the day it all began 💕</button>';
       $("#setStartLink").onclick = openSettings;
     }
   }
@@ -211,11 +211,11 @@
         m.muted = true; m.playsInline = true; m.preload = "metadata";
         tile.addEventListener("mouseenter", () => m.play().catch(() => {}));
         tile.addEventListener("mouseleave", () => m.pause());
-        const b = document.createElement("span"); b.className = "badge"; b.textContent = "▶ 영상";
+        const b = document.createElement("span"); b.className = "badge"; b.textContent = "▶ Video";
         thumb.appendChild(b);
       } else {
         m = document.createElement("img");
-        m.loading = "lazy"; m.alt = it.caption || "추억 사진";
+        m.loading = "lazy"; m.alt = it.caption || "Memory photo";
         m.src = urlFor(it);
       }
       m.style.filter = filterCss(it.filter);
@@ -254,7 +254,7 @@
     toast._t = setTimeout(() => t.classList.remove("show"), 1800);
   }
 
-  // ---------- 추가 ----------
+  // ---------- add ----------
   $("#addBtn").onclick = () => $("#fileInput").click();
   $("#fileInput").onchange = async (e) => {
     const files = [...e.target.files].filter((f) => /^(image|video)\//.test(f.type));
@@ -264,14 +264,14 @@
     for (const f of files) {
       const it = newItem(current, f, { createdAt: t++ });
       try { await idb.put(it); items.unshift(it); }
-      catch (err) { console.error(err); toast("저장 공간이 부족해요 😢"); break; }
+      catch (err) { console.error(err); toast("Not enough storage space 😢"); break; }
     }
     items.sort((a, b) => b.createdAt - a.createdAt);
     render();
-    toast(`${settings.studioName[current]}에 ${files.length}개 추가했어요 💕`);
+    toast(`Added ${files.length} to ${settings.studioName[current]} 💕`);
   };
 
-  // ---------- 탭 / 필터 ----------
+  // ---------- tabs / filters ----------
   function switchStudio(s) {
     current = s;
     try { localStorage.setItem("om_current", s); } catch {}
@@ -286,7 +286,7 @@
     })
   );
 
-  // ---------- 이름 바꾸기 ----------
+  // ---------- rename ----------
   $("#renameStudio").onclick = () => {
     $("#renameIn").value = settings.studioName[current];
     $("#rename").hidden = false;
@@ -294,12 +294,12 @@
   };
   $("#renameSave").onclick = () => {
     const v = $("#renameIn").value.trim();
-    if (v) { settings.studioName[current] = v; saveSettings(); render(); toast("이름을 바꿨어요 ✨"); }
+    if (v) { settings.studioName[current] = v; saveSettings(); render(); toast("Renamed ✨"); }
     $("#rename").hidden = true;
   };
   $("#renameIn").onkeydown = (e) => { if (e.key === "Enter") $("#renameSave").click(); };
 
-  // ---------- 설정 ----------
+  // ---------- settings ----------
   let draftTheme;
   function openSettings() {
     $("#setStudioEmma").value = settings.studioName.emma;
@@ -322,6 +322,9 @@
       };
       box.appendChild(b);
     }
+    $("#installField").hidden = !!standalone();
+    $("#installNote").hidden = true;
+    progress("");
     $("#settings").hidden = false;
   }
   $("#settingsBtn").onclick = openSettings;
@@ -335,7 +338,7 @@
     settings.theme = draftTheme;
     saveSettings(); applyTheme(); render();
     $("#settings").hidden = true;
-    toast("저장했어요 💞");
+    toast("Saved 💞");
   };
 
   $$(".modal").forEach((m) =>
@@ -344,8 +347,8 @@
     })
   );
 
-  // ---------- 뷰어 / 꾸미기 ----------
-  let editing = null; // 편집 중인 사본
+  // ---------- viewer / decorate ----------
+  let editing = null; // working copy being edited
   let selSticker = -1;
 
   function buildOptions() {
@@ -397,10 +400,10 @@
     box.prepend(m);
     $("#viewerDate").textContent = fmtDate(it.createdAt);
     $("#captionIn").value = it.caption;
-    $("#downloadBtn").textContent = it.type === "video" ? "⬇ 원본" : "⬇ 저장";
+    $("#downloadBtn").textContent = it.type === "video" ? "⬇ Original" : "⬇ Save";
     $("#avatarBtn").hidden = it.type !== "image";
     const other = STUDIOS.find((s) => s !== it.studio);
-    $("#moveBtn").textContent = `↔ ${settings.studioName[other]}로`;
+    $("#moveBtn").textContent = `↔ To ${settings.studioName[other]}`;
     $("#viewer").hidden = false;
     document.body.style.overflow = "hidden";
     paintEditor();
@@ -419,7 +422,7 @@
     stage.dataset.frame = editing.frame;
     const m = $("#mediaBox").querySelector("img,video");
     m.style.filter = filterCss(editing.filter);
-    // 사진 크기를 화면에 맞게 직접 계산 (프레임과 스티커 위치가 정확히 맞도록)
+    // Size the media explicitly so the frame and sticker positions line up exactly
     const nw = m.naturalWidth || m.videoWidth, nh = m.naturalHeight || m.videoHeight;
     if (nw && nh) {
       const maxW = Math.min(window.innerWidth * 0.82, 520);
@@ -512,31 +515,31 @@
     paintEditor();
     await commit();
     render();
-    if (editing?.fav) toast("좋아요 💗");
+    if (editing?.fav) toast("Added to favorites 💗");
   };
-  $("#saveBtn").onclick = async () => { await commit(); closeViewer(); render(); toast("예쁘게 꾸몄어요 ✨"); };
+  $("#saveBtn").onclick = async () => { await commit(); closeViewer(); render(); toast("Looking lovely ✨"); };
   $("#deleteBtn").onclick = async () => {
-    if (!confirm("이 추억을 지울까요? 되돌릴 수 없어요 🥲")) return;
+    if (!confirm("Delete this memory? This can't be undone 🥲")) return;
     const id = editing.id;
     await idb.del(id);
     items = items.filter((i) => i.id !== id);
     if (urls.has(id)) { URL.revokeObjectURL(urls.get(id)); urls.delete(id); }
     for (const s of STUDIOS) if (settings.avatar[s] === id) settings.avatar[s] = null;
     saveSettings();
-    closeViewer(); render(); toast("지웠어요");
+    closeViewer(); render(); toast("Deleted");
   };
   $("#moveBtn").onclick = async () => {
     const other = STUDIOS.find((s) => s !== editing.studio);
     await commit({ studio: other });
     closeViewer(); render();
-    toast(`${settings.studioName[other]}로 옮겼어요`);
+    toast(`Moved to ${settings.studioName[other]}`);
   };
   $("#avatarBtn").onclick = async () => {
     settings.avatar[editing.studio] = editing.id;
     saveSettings();
     await commit();
     renderHeader();
-    toast("프로필 사진으로 설정했어요 👤");
+    toast("Set as profile photo 👤");
   };
   $("#downloadBtn").onclick = async () => {
     try {
@@ -548,11 +551,11 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (e) {
       console.error(e);
-      toast("저장하지 못했어요 😢");
+      toast("Couldn't save 😢");
     }
   };
 
-  // 꾸민 사진을 한 장의 이미지로 만들기
+  // Flatten the decorated photo into a single image
   async function exportImage(it) {
     const img = await new Promise((res, rej) => {
       const i = new Image();
@@ -625,7 +628,108 @@
     $$(".modal").forEach((m) => (m.hidden = true));
   });
 
-  // ---------- 시작 ----------
+  // ---------- share: export / import ----------
+  // File layout: "OURMEM1\n" + uint32 header length + header JSON + media bytes back to back.
+  const MAGIC = "OURMEM1\n";
+  const progress = (msg) => { const p = $("#progress"); p.hidden = !msg; p.textContent = msg || ""; };
+
+  $("#exportBtn").onclick = async () => {
+    if (!items.length) { toast("Nothing to export yet 📷"); return; }
+    progress("Packing your memories…");
+    try {
+      const meta = items.map(({ blob, ...rest }) => ({ ...rest, mime: blob.type, size: blob.size }));
+      const header = new TextEncoder().encode(JSON.stringify({
+        version: 1,
+        settings: { studioName: settings.studioName, personName: settings.personName, startDate: settings.startDate, theme: settings.theme, avatar: settings.avatar },
+        items: meta,
+      }));
+      const len = new Uint8Array(4);
+      new DataView(len.buffer).setUint32(0, header.length, true);
+      const name = `our-memory-${fmtDate(Date.now())}.ourmemory`;
+      const file = new File([MAGIC, len, header, ...items.map((i) => i.blob)], name, { type: "application/octet-stream" });
+      const mb = (file.size / 1048576).toFixed(1);
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: "Our Memory" }); progress(`Shared ${items.length} memories (${mb} MB) 💌`); return; }
+        catch (e) { if (e.name === "AbortError") { progress(""); return; } }
+      }
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(file);
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      progress(`Saved ${name} (${mb} MB). Send it to your partner 💌`);
+    } catch (e) {
+      console.error(e);
+      progress("");
+      toast("Export failed 😢");
+    }
+  };
+
+  $("#importBtn").onclick = () => $("#importInput").click();
+  $("#importInput").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      if (new TextDecoder().decode(head.slice(0, 8)) !== MAGIC) throw new Error("not an Our Memory file");
+      const len = new DataView(head.buffer).getUint32(8, true);
+      const data = JSON.parse(await file.slice(12, 12 + len).text());
+      let off = 12 + len, added = 0;
+      const have = new Set(items.map((i) => i.id));
+      for (const [n, m] of data.items.entries()) {
+        progress(`Importing ${n + 1} / ${data.items.length}…`);
+        const { mime, size, ...rest } = m;
+        const blob = new Blob([await file.slice(off, off + size).arrayBuffer()], { type: mime });
+        off += size;
+        if (have.has(rest.id) || !STUDIOS.includes(rest.studio)) continue;
+        const it = { ...rest, blob };
+        await idb.put(it);
+        items.push(it);
+        added++;
+      }
+      items.sort((a, b) => b.createdAt - a.createdAt);
+      const s = data.settings;
+      if (s && confirm("Also use the names, start date and theme from this file?")) {
+        Object.assign(settings.studioName, s.studioName);
+        Object.assign(settings.personName, s.personName);
+        Object.assign(settings.avatar, s.avatar);
+        if (s.startDate) settings.startDate = s.startDate;
+        if (s.theme) settings.theme = s.theme;
+        saveSettings(); applyTheme();
+      }
+      progress(`Imported ${added} new memories 💕`);
+      $("#settings").hidden = true;
+      render();
+      toast(`Imported ${added} new memories 💕`);
+    } catch (err) {
+      console.error(err);
+      progress("");
+      toast("That file couldn't be opened 😢");
+    }
+  };
+
+  // ---------- install ----------
+  let installEvt = null;
+  const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvt = e; });
+  window.addEventListener("appinstalled", () => { installEvt = null; toast("Installed 🎉"); });
+  $("#installBtn").onclick = async () => {
+    const note = $("#installNote");
+    if (installEvt) {
+      installEvt.prompt();
+      await installEvt.userChoice.catch(() => {});
+      installEvt = null;
+      return;
+    }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    note.innerHTML = ios
+      ? "In <b>Safari</b>, tap the Share button <b>⬆︎</b>, then <b>Add to Home Screen</b>."
+      : "Open the browser menu <b>⋮</b> and choose <b>Install app</b> or <b>Add to Home screen</b>.";
+    note.hidden = false;
+  };
+
+  // ---------- start ----------
   async function init() {
     applyTheme();
     try { const c = localStorage.getItem("om_current"); if (STUDIOS.includes(c)) current = c; } catch {}
@@ -636,7 +740,7 @@
       items = (await idb.all()).sort((a, b) => b.createdAt - a.createdAt);
     } catch (e) {
       console.error(e);
-      toast("이 브라우저에선 저장이 안 돼요 😢");
+      toast("This browser can't store photos 😢");
     }
     render();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
