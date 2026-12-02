@@ -260,3 +260,4 @@ input { font: inherit; color: inherit; }
 .add-opt small { display: block; font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
 .ao-ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; font-size: 22px; background: var(--pink-soft); flex: none; }
 .cancel-wide { width: 100%; margin-top: 10px; }
+.version { text-align: center; font-size: 11px; opacity: .7; margin-top: 4px; }

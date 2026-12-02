@@ -763,9 +763,31 @@
       toast("This browser can't store photos 😢");
     }
     render();
-    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
-    }
+    setupUpdates();
+  }
+
+  // ---------- updates ----------
+  // Check for a new version whenever the app is opened or brought back,
+  // and reload into it automatically when nothing is being edited.
+  function setupUpdates() {
+    if (!("serviceWorker" in navigator) || !location.protocol.startsWith("http")) return;
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    const busy = () => !$("#viewer").hidden || $$(".modal").some((m) => !m.hidden);
+    const reload = () => { if (reloading) return; reloading = true; location.reload(); };
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController) return; // first install, nothing to refresh
+      if (!busy()) reload();
+      else {
+        toast("New version ready ✨ It will load when you close this");
+        const t = setInterval(() => { if (!busy()) { clearInterval(t); reload(); } }, 1000);
+      }
+    });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") check(); });
+      setInterval(check, 30 * 60 * 1000);
+    }).catch(() => {});
   }
   init();
 })();
