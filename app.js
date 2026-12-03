@@ -32,6 +32,7 @@
     { id: "lavender", color: "#b8a1ff" },
     { id: "mint", color: "#7fd8be" },
     { id: "sky", color: "#8ec5ff" },
+    { id: "burgundy", color: "#800020" },
   ];
 
   const $ = (s) => document.querySelector(s);

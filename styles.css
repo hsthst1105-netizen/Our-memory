@@ -16,6 +16,7 @@
 :root[data-theme="lavender"] { --pink: #b8a1ff; --pink-deep: #9479f5; --pink-soft: #efe9ff; --line: #e1d8fb; --shadow: 0 8px 24px rgba(148, 121, 245, 0.2); }
 :root[data-theme="mint"] { --pink: #7fd8be; --pink-deep: #3fbf9b; --pink-soft: #e3f7f0; --line: #cdeee2; --shadow: 0 8px 24px rgba(63, 191, 155, 0.2); }
 :root[data-theme="sky"] { --pink: #8ec5ff; --pink-deep: #5aa6f5; --pink-soft: #e6f2ff; --line: #d3e6fb; --shadow: 0 8px 24px rgba(90, 166, 245, 0.2); }
+:root[data-theme="burgundy"] { --pink: #a8455d; --pink-deep: #800020; --pink-soft: #f7e4e9; --line: #ebc8d1; --shadow: 0 8px 24px rgba(128, 0, 32, 0.2); }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; }
