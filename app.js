@@ -2713,8 +2713,8 @@
   function startSocial() {
     stopSocial();
     socialReady = false;
-    $("#actBtn").hidden = false;
-    $("#chatBtn").hidden = false;
+    $("#actBtn").classList.remove("off");
+    $("#chatBtn").classList.remove("off");
     let firstAct = true, firstMsg = true;
     const known = new Set();
     stopAct = cloud.watchActivity((list) => {
@@ -2748,8 +2748,8 @@
     if (stopMsgs) stopMsgs();
     stopAct = stopMsgs = null;
     messages = []; activity = [];
-    $("#actBtn").hidden = true;
-    $("#chatBtn").hidden = true;
+    $("#actBtn").classList.add("off");
+    $("#chatBtn").classList.add("off");
   }
   let socialWarned = false;
   function socialError(e) {
@@ -2810,7 +2810,14 @@
     if (it.studio !== current) switchStudio(it.studio);
     openViewer(it.id);
   }
+  const needSpace = () => {
+    if (mode === "cloud") return false;
+    toast("Connect your shared space first 💞");
+    if (cloud) openCloud();
+    return true;
+  };
   $("#actBtn").onclick = () => {
+    if (needSpace()) return;
     renderActivity();
     $("#actSheet").hidden = false;
     try { localStorage.setItem(actSeenKey(), String(Date.now())); } catch {}
@@ -2890,15 +2897,22 @@
     renderChat._did = false;
     $("#chat").hidden = false;
     document.body.style.overflow = "hidden";
+    $("#homeBtn").classList.remove("on"); $("#chatBtn").classList.add("on");
     renderChat();
     markChatRead();
   }
   function closeChat() {
     $("#chat").hidden = true;
+    $("#chatBtn").classList.remove("on"); $("#homeBtn").classList.add("on");
     document.body.style.overflow = "";
     $("#chatIn").blur();
   }
-  $("#chatBtn").onclick = openChat;
+  $("#chatBtn").onclick = () => { if (!needSpace()) openChat(); };
+  $("#homeBtn").onclick = () => {
+    if (!$("#chat").hidden) closeChat();
+    $$(".modal").forEach((m) => (m.hidden = true));
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   $("#chatBack").onclick = closeChat;
   function growChat() {
     const t = $("#chatIn");

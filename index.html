@@ -25,10 +25,7 @@
       <div class="couple-top">
         <span class="logo">Our Memory</span>
         <div class="top-btns">
-          <button class="icon-btn hdr-btn" id="actBtn" aria-label="Notifications" hidden>🔔<span class="nbadge" id="actBadge" hidden></span></button>
-          <button class="icon-btn hdr-btn" id="chatBtn" aria-label="Messages" hidden>💬<span class="nbadge" id="chatBadge" hidden></span></button>
           <button class="cloud-pill" id="cloudBtn" hidden><span class="dot"></span><span id="cloudLabel">Share</span></button>
-          <button class="icon-btn" id="settingsBtn" aria-label="Settings">⚙️</button>
         </div>
       </div>
       <div class="pair">
@@ -105,7 +102,14 @@
     </section>
   </main>
 
-  <button class="fab" id="addBtn" aria-label="Add photos"><span>＋</span></button>
+  <!-- bottom menu -->
+  <nav class="bnav" id="bnav" aria-label="Menu">
+    <button class="bn on" id="homeBtn" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1h-5v-6h-5v6h-5a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+    <button class="bn off" id="actBtn" aria-label="Notifications"><svg viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg><span>Alerts</span><b class="nbadge" id="actBadge" hidden></b></button>
+    <button class="bn add" id="addBtn" aria-label="Add photos and videos"><i><svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg></i></button>
+    <button class="bn off" id="chatBtn" aria-label="Chat"><svg viewBox="0 0 24 24"><path d="M12 3.5c4.97 0 9 3.6 9 8s-4.03 8-9 8c-1.1 0-2.15-.17-3.12-.5L4 20.5l1.3-3.9C4.17 15.2 3 13.45 3 11.5c0-4.4 4.03-8 9-8z"/></svg><span>Chat</span><b class="nbadge" id="chatBadge" hidden></b></button>
+    <button class="bn" id="settingsBtn" aria-label="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.7 7.7 0 0 0-2.6-1.5L14 2.5h-4l-.5 2.5a7.7 7.7 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.7 7.7 0 0 0 2.6 1.5l.5 2.5h4l.5-2.5a7.7 7.7 0 0 0 2.6-1.5l2.3.9 2-3.4z"/></svg><span>Settings</span></button>
+  </nav>
   <input type="file" id="fileInput" accept="image/*,video/*" multiple hidden />
   <input type="file" id="galleryInput" multiple hidden />
   <input type="file" id="avatarInput" accept="image/*" hidden />
@@ -211,7 +215,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-28</p>
+      <p class="note version">App version 2026.12.02-29</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
