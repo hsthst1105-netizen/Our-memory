@@ -103,8 +103,8 @@ input { font: inherit; color: inherit; }
 .chip.active { border-color: var(--pink); color: var(--pink-deep); background: var(--pink-soft); }
 
 /* 그리드 - 폴라로이드 */
-.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
-@media (min-width: 560px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (min-width: 560px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .tile {
   position: relative; background: #fff; padding: 8px 8px 30px; border-radius: 6px;
   box-shadow: 0 6px 16px rgba(74,59,64,.12); text-align: left;
@@ -115,9 +115,7 @@ input { font: inherit; color: inherit; }
 .tile:nth-child(3n) { transform: rotate(-.5deg); }
 .tile:hover { transform: rotate(0) scale(1.03); z-index: 2; }
 @keyframes pop { from { opacity: 0; translate: 0 10px; } }
-.tile .thumb { position: relative; aspect-ratio: 3/4; overflow: hidden; border-radius: 3px; background: var(--pink-soft);
-  /* skip drawing photos (and their loading shimmer) that are off screen */
-  content-visibility: auto; contain-intrinsic-size: auto 220px; }
+.tile .thumb { position: relative; aspect-ratio: 3/4; overflow: hidden; border-radius: 3px; background: var(--pink-soft); }
 .tile img, .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tile .tape {
   position: absolute; top: -9px; left: 50%; width: 56px; height: 18px; translate: -50% 0; rotate: -3deg;
