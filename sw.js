@@ -1,7 +1,7 @@
-// Cache the app shell so it opens offline (photos live in IndexedDB).
-// Always ask the server for the newest files first (bypassing the browser's
-// HTTP cache), and fall back to the saved copy only when offline.
-const VERSION = "2026.12.02-29";
+// Cache the app shell so it opens instantly and offline (photos live in IndexedDB).
+// Saved copies are shown right away; the newest files are fetched in the
+// background. A new VERSION here installs fresh files and the app reloads into them.
+const VERSION = "2026.12.03-30";
 const CACHE = "our-memory-" + VERSION;
 const SHELL = ["./", "index.html", "styles.css", "app.js", "cloud.js", "firebase-config.js", "icon.svg", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 
@@ -34,15 +34,17 @@ self.addEventListener("fetch", (e) => {
   }
   if (url.origin !== location.origin || url.pathname.includes("/media/")) return;
   const fresh = new Request(e.request.url, { cache: "no-cache", credentials: "same-origin" });
+  const update = fetch(fresh).then((r) => {
+    if (r.ok) {
+      const copy = r.clone();
+      caches.open(CACHE).then((c) => c.put(e.request.url, copy));
+    }
+    return r;
+  });
   e.respondWith(
-    fetch(fresh)
-      .then((r) => {
-        if (r.ok) {
-          const copy = r.clone();
-          caches.open(CACHE).then((c) => c.put(e.request.url, copy));
-        }
-        return r;
-      })
-      .catch(() => caches.match(e.request.url, { ignoreSearch: true }).then((r) => r || caches.match("index.html")))
+    caches.match(e.request.url, { ignoreSearch: true }).then((hit) => {
+      if (hit) { e.waitUntil(update.catch(() => {})); return hit; }
+      return update.catch(() => caches.match("index.html"));
+    })
   );
 });

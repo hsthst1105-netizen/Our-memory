@@ -77,7 +77,7 @@ input { font: inherit; color: inherit; }
   position: sticky; top: 8px; z-index: 5;
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
   margin: 16px 0 6px; padding: 5px;
-  background: rgba(255,255,255,.85); backdrop-filter: blur(10px);
+  background: rgba(255,255,255,.96);
   border: 1.5px solid var(--line); border-radius: 999px;
 }
 .tab {
@@ -115,7 +115,9 @@ input { font: inherit; color: inherit; }
 .tile:nth-child(3n) { transform: rotate(-.5deg); }
 .tile:hover { transform: rotate(0) scale(1.03); z-index: 2; }
 @keyframes pop { from { opacity: 0; translate: 0 10px; } }
-.tile .thumb { position: relative; aspect-ratio: 3/4; overflow: hidden; border-radius: 3px; background: var(--pink-soft); }
+.tile .thumb { position: relative; aspect-ratio: 3/4; overflow: hidden; border-radius: 3px; background: var(--pink-soft);
+  /* skip drawing photos (and their loading shimmer) that are off screen */
+  content-visibility: auto; contain-intrinsic-size: auto 220px; }
 .tile img, .tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .tile .tape {
   position: absolute; top: -9px; left: 50%; width: 56px; height: 18px; translate: -50% 0; rotate: -3deg;

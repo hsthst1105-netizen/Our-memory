@@ -305,11 +305,11 @@
     if (prev) {
       m = document.createElement("img");
       m.loading = "lazy"; m.decoding = "async"; m.alt = it.caption || "Memory photo";
-      m.onload = () => m.classList.add("ld");
+      m.onload = m.onerror = () => m.classList.add("ld");
       m.src = prev;
     } else if (it.type === "video") {
       m = document.createElement("video");
-      m.onloadeddata = () => m.classList.add("ld");
+      m.onloadeddata = m.onerror = () => m.classList.add("ld");
       m.src = urlFor(it) + "#t=0.5";
       m.muted = true; m.playsInline = true; m.preload = "metadata";
       tile.addEventListener("mouseenter", () => m.play().catch(() => {}));
@@ -317,7 +317,7 @@
     } else {
       m = document.createElement("img");
       m.loading = "lazy"; m.decoding = "async"; m.alt = it.caption || "Memory photo";
-      m.onload = () => m.classList.add("ld");
+      m.onload = m.onerror = () => m.classList.add("ld");
       m.src = urlFor(it);
     }
     m.style.filter = filterCss(it.filter);
@@ -396,6 +396,13 @@
   }
 
   function render() { renderHeader(); renderGrid(); }
+  // Live updates can arrive many times in a row: draw once per frame.
+  let renderQueued = false;
+  function scheduleRender() {
+    if (renderQueued) return;
+    renderQueued = true;
+    requestAnimationFrame(() => { renderQueued = false; render(); });
+  }
 
   // ---------- two clocks (Agadir · Seoul) ----------
   // Agadir uses "UTC": Morocco has been on permanent GMT since 20 Sep 2026, and phones
@@ -1270,7 +1277,7 @@
         items = [...list, ...[...pending.values()]];
         sortItems();
         if (editing && !ids.has(editing.id)) { closeViewer(); toast("That memory was deleted"); }
-        render();
+        scheduleRender();
         scheduleBackfill();
         cleanupStories();
         if (!$("#cloud").hidden) refreshCloud();
@@ -2063,7 +2070,7 @@
   // keep the reply box above the phone keyboard
   function keyboardLift() {
     const vv = window.visualViewport;
-    if (!vv) return;
+    if (!vv || $("#storyViewer").hidden) return;
     const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
     $("#storyViewer").style.setProperty("--kb", kb + "px");
   }
