@@ -2215,14 +2215,14 @@
     if (e.key === "ArrowLeft") prevStory();
   });
 
-  // ---------- story editor (text, pen, stickers, filters, music, boomerang) ----------
-  const SE = { base: null, kind: "image", items: [], strokes: [], filter: 0, music: null, raf: 0, sel: null, textEdit: null, pen: { color: "#ffffff", size: 10 }, txt: { color: "#ffffff", bg: 0, align: "center" } };
+  // ---------- story editor (text, pen, stickers, filters, boomerang) ----------
+  const SE = { base: null, kind: "image", items: [], strokes: [], filter: 0, raf: 0, sel: null, textEdit: null, pen: { color: "#ffffff", size: 10 }, txt: { color: "#ffffff", bg: 0, align: "center" } };
   const SE_COLORS = ["#ffffff", "#000000", "#fb6f92", "#ff8fab", "#ffb36b", "#ffd36e", "#7fd8be", "#8ec5ff", "#b8a1ff", "#e5484d"];
   const seStage = () => $("#seStage");
 
   function openEditor(src) {
     closeEditorMedia();
-    SE.items = []; SE.strokes = []; SE.filter = 0; SE.music = null; SE.sel = null;
+    SE.items = []; SE.strokes = []; SE.filter = 0; SE.sel = null;
     const box = $("#seBase");
     box.innerHTML = "";
     if (src.frames) {
@@ -2254,7 +2254,6 @@
       SE.base = m;
     }
     applySeFilter(false);
-    $("#seMusicChip").hidden = true;
     $("#storyEditor").hidden = false;
     document.body.style.overflow = "hidden";
     document.querySelector('meta[name="theme-color"]').setAttribute("content", "#000000");
@@ -2265,7 +2264,6 @@
     cancelAnimationFrame(SE.raf);
     const v = $("#seBase video");
     if (v) v.pause();
-    if (SE.music && SE.music.el) SE.music.el.pause();
     if (SE.fileUrl) { URL.revokeObjectURL(SE.fileUrl); SE.fileUrl = null; }
   }
   function closeEditor() {
@@ -2491,65 +2489,12 @@
         SE.filter = (SE.filter + (dx < 0 ? 1 : FILTERS.length - 1)) % FILTERS.length;
         applySeFilter(true);
       } else if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
-        if (!$("#seStkSheet").hidden || !$("#seMusicSheet").hidden) { $("#seStkSheet").hidden = true; $("#seMusicSheet").hidden = true; return; }
+        if (!$("#seStkSheet").hidden) { $("#seStkSheet").hidden = true; return; }
         openText();
       }
     });
   })();
   window.addEventListener("resize", () => { if (!$("#storyEditor").hidden) { sizeDraw(); renderItems(); } });
-
-  // ----- music from the phone -----
-  $("#seMusic").onclick = () => { $("#seMusicSheet").hidden = false; };
-  $("#seMusicPick").onclick = () => $("#seMusicInput").click();
-  $("#seMusicInput").onchange = (e) => {
-    const f = e.target.files[0];
-    e.target.value = "";
-    if (!f) return;
-    if (SE.music && SE.music.el) { SE.music.el.pause(); URL.revokeObjectURL(SE.music.url); }
-    const url = URL.createObjectURL(f);
-    const el = new Audio(url);
-    el.loop = false;
-    SE.music = { file: f, url, el, start: 0, name: f.name.replace(/\.[^.]+$/, "") };
-    el.onloadedmetadata = () => {
-      $("#seMusicStart").max = Math.max(0, Math.floor(el.duration - 15));
-      $("#seMusicStart").value = 0;
-    };
-    $("#seMusicName").textContent = "🎵 " + SE.music.name;
-    $("#seMusicAt").textContent = "0:00";
-    $("#seMusicTrim").hidden = false;
-    playMusicPreview();
-  };
-  function playMusicPreview() {
-    const m = SE.music;
-    if (!m) return;
-    m.el.currentTime = m.start;
-    m.el.play().catch(() => {});
-    clearInterval(m.loopT);
-    m.loopT = setInterval(() => { if (m.el.currentTime > m.start + 15) m.el.currentTime = m.start; }, 250);
-    const v = $("#seBase video");
-    if (v) v.muted = true;
-  }
-  $("#seMusicStart").oninput = (e) => {
-    if (!SE.music) return;
-    SE.music.start = +e.target.value;
-    $("#seMusicAt").textContent = fmtTime(SE.music.start);
-    SE.music.el.currentTime = SE.music.start;
-  };
-  $("#seMusicDone").onclick = () => {
-    $("#seMusicSheet").hidden = true;
-    const chip = $("#seMusicChip");
-    chip.hidden = !SE.music;
-    if (SE.music) chip.textContent = "🎵 " + SE.music.name;
-  };
-  $("#seMusicRemove").onclick = () => {
-    if (SE.music) { SE.music.el.pause(); clearInterval(SE.music.loopT); URL.revokeObjectURL(SE.music.url); }
-    SE.music = null;
-    $("#seMusicTrim").hidden = true;
-    $("#seMusicChip").hidden = true;
-    $("#seMusicSheet").hidden = true;
-    const v = $("#seBase video");
-    if (v) v.muted = false;
-  };
 
   // ----- making the final story -----
   function drawCover(ctx, src, sw, sh, W, H) {
@@ -2587,15 +2532,6 @@
       }
       ctx.restore();
     }
-    if (SE.music) {
-      const fs = W * 0.032, text = "🎵 " + SE.music.name;
-      ctx.font = `700 ${fs}px Quicksand, sans-serif`;
-      const w = Math.min(W * 0.8, ctx.measureText(text).width + fs * 1.6);
-      ctx.fillStyle = "rgba(0,0,0,.45)";
-      ctx.beginPath(); ctx.roundRect((W - w) / 2, H * 0.08, w, fs * 2, fs); ctx.fill();
-      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(text, W / 2, H * 0.08 + fs, w - fs);
-    }
   }
   function busy(on, text, p) {
     $("#seBusy").hidden = !on;
@@ -2605,7 +2541,7 @@
   async function exportStory() {
     try { await document.fonts.load('700 40px "Quicksand"'); } catch {}
     const filt = FILTERS[SE.filter].css;
-    const needsVideo = SE.kind !== "image" || !!SE.music;
+    const needsVideo = SE.kind !== "image";
     if (!needsVideo) {
       const img = SE.base, W = 1080, H = 1920;
       const c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -2628,16 +2564,7 @@
       vid.src = SE.fileUrl; vid.playsInline = true; vid.muted = false;
       await new Promise((r) => { vid.onloadedmetadata = r; vid.onerror = r; });
       dur = Math.min(vid.duration || 15, 30);
-      if (!SE.music) { try { ac.createMediaElementSource(vid).connect(dest); } catch {} }
-      else vid.muted = true;
-    }
-    let aud = null;
-    if (SE.music) {
-      aud = new Audio(SE.music.url);
-      await new Promise((r) => { aud.onloadedmetadata = r; aud.onerror = r; });
-      aud.currentTime = SE.music.start;
-      ac.createMediaElementSource(aud).connect(dest);
-      dur = Math.min(dur || 15, 15, (aud.duration || 15) - SE.music.start);
+      try { ac.createMediaElementSource(vid).connect(dest); } catch {}
     }
     const seq = SE.kind === "frames" ? boomSeq(SE.frames.length) : null;
     if (!dur) dur = SE.kind === "frames" ? (seq.length * 3) / 15 : 15;
@@ -2648,7 +2575,6 @@
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const done = new Promise((r) => (rec.onstop = r));
     if (vid) { vid.currentTime = 0; await vid.play().catch(() => {}); }
-    if (aud) await aud.play().catch(() => {});
     rec.start(250);
     const t0 = performance.now();
     await new Promise((resolve) => {
@@ -2670,7 +2596,6 @@
     rec.stop();
     await done;
     if (vid) vid.pause();
-    if (aud) aud.pause();
     ac.close().catch(() => {});
     const mime = (rec.mimeType || type || "video/webm").split(";")[0];
     return new File([new Blob(chunks, { type: mime })], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime });
@@ -2678,7 +2603,6 @@
   async function finish(after) {
     const v = $("#seBase video");
     if (v) v.pause();
-    if (SE.music) SE.music.el.pause();
     busy(true, "Making your story…", 0);
     try {
       const f = await exportStory();
@@ -2698,7 +2622,6 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     toast("Saved to your phone ⬇");
     const v = $("#seBase video"); if (v) v.play().catch(() => {});
-    if (SE.music) playMusicPreview();
   });
 
   // ---------- notifications & chat ----------

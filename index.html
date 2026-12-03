@@ -345,14 +345,12 @@
       <div class="se-base" id="seBase"></div>
       <canvas class="se-draw" id="seDraw"></canvas>
       <div class="se-items" id="seItems"></div>
-      <div class="se-music" id="seMusicChip" hidden></div>
     </div>
     <div class="se-filtername" id="seFilterName"></div>
     <div class="se-top">
       <button class="sv-btn" id="seClose" aria-label="Discard">✕</button>
       <span class="sv-sp"></span>
       <button class="se-tool" id="seSave" aria-label="Save to phone">⬇</button>
-      <button class="se-tool" id="seMusic" aria-label="Music">🎵</button>
       <button class="se-tool" id="seStk" aria-label="Stickers">😊</button>
       <button class="se-tool" id="sePen" aria-label="Draw">✏️</button>
       <button class="se-tool se-aa" id="seText" aria-label="Text">Aa</button>
@@ -382,23 +380,9 @@
       <div class="se-colors" id="sePenColors"></div>
     </div>
     <div class="se-sheet" id="seStkSheet" hidden><div class="se-stk-grid" id="seStkGrid"></div></div>
-    <div class="se-sheet" id="seMusicSheet" hidden>
-      <h3>Music 🎵</h3>
-      <p class="note">Pick a song saved on your phone. Up to 15 seconds plays with your story.</p>
-      <button class="mini primary" id="seMusicPick">Choose a song</button>
-      <div class="se-trim" id="seMusicTrim" hidden>
-        <div class="se-mname" id="seMusicName"></div>
-        <label class="se-start">Start at <b id="seMusicAt">0:00</b><input type="range" id="seMusicStart" min="0" max="0" value="0" step="1" /></label>
-        <div class="share-row spread">
-          <button class="mini ghost danger" id="seMusicRemove">Remove</button>
-          <button class="mini primary" id="seMusicDone">Done</button>
-        </div>
-      </div>
-    </div>
     <div class="se-busy" id="seBusy" hidden>
       <div class="se-busy-card"><b id="seBusyText">Making your story…</b><div class="se-busy-bar"><i id="seBusyBar"></i></div></div>
     </div>
-    <input type="file" id="seMusicInput" accept="audio/*" hidden />
   </div>
 
   <!-- story viewer -->
