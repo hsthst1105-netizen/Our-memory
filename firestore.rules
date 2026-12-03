@@ -32,6 +32,20 @@ service cloud.firestore {
       match /items/{itemId} {
         allow read, write: if isMember(spaceId);
       }
+
+      // chat messages: written by their sender only
+      match /messages/{msgId} {
+        allow read: if isMember(spaceId);
+        allow create: if isMember(spaceId) && request.resource.data.by == request.auth.uid;
+        allow update, delete: if isMember(spaceId) && resource.data.by == request.auth.uid;
+      }
+
+      // "what your partner did" notifications
+      match /activity/{actId} {
+        allow read: if isMember(spaceId);
+        allow create: if isMember(spaceId) && request.resource.data.by == request.auth.uid;
+        allow delete: if isMember(spaceId);
+      }
     }
   }
 }

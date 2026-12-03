@@ -438,6 +438,7 @@
     if (c) setLike(c.el, it.fav);
     if (sortBy === "liked") renderGrid();
     if (it.fav) toast("Liked 💗");
+    if (it.fav) act("like", "liked a photo", it);
     try { await persist(it); }
     catch (e) { console.error(e); it.fav = !it.fav; renderGrid(); toast("Couldn't save the like 😢"); }
   }
@@ -573,6 +574,7 @@
     paintProfileChoices();
     $("#avatarPicker").hidden = true;
     toast(id ? "Profile photo changed 💗" : "Using the newest photo ✨");
+    act("avatar", `changed ${settings.personName[s]}'s profile photo`);
   }
   function openAvatarPicker(s) {
     avatarFor = s;
@@ -659,6 +661,7 @@
   }
   $("#settingsBtn").onclick = openSettings;
   $("#settingsSave").onclick = () => {
+    const was = JSON.stringify([settings.studioName, settings.personName, settings.startDate, settings.theme]);
     const v = (id, fb) => $(id).value.trim() || fb;
     settings.studioName.emma = v("#setStudioEmma", settings.studioName.emma);
     settings.studioName.hong = v("#setStudioHong", settings.studioName.hong);
@@ -670,6 +673,7 @@
     saveSettings(); applyTheme(); render();
     $("#settings").hidden = true;
     toast("Saved 💞");
+    if (was !== JSON.stringify([settings.studioName, settings.personName, settings.startDate, settings.theme])) act("settings", "updated our settings ⚙️");
   };
 
   $$(".modal").forEach((m) =>
@@ -1006,11 +1010,20 @@
   $("#favBtn").onclick = async () => {
     editing.fav = !editing.fav;
     paintEditor();
+    if (editing.fav) act("like", "liked a photo", editing);
     await commit();
     render();
     if (editing?.fav) toast("Liked 💗");
   };
-  $("#saveBtn").onclick = async () => { await commit(); closeViewer(); render(); toast("Looking lovely ✨"); };
+  $("#saveBtn").onclick = async () => {
+    const before = items.find((i) => i.id === editing.id);
+    const look = (i) => JSON.stringify([i.caption || "", i.frame, i.filter, i.stickers, i.rot || 0]);
+    const changed = before && look(before) !== look(editing);
+    const it = { ...editing };
+    await commit();
+    closeViewer(); render(); toast("Looking lovely ✨");
+    if (changed) act("edit", "decorated a photo", it);
+  };
   $("#deleteBtn").onclick = async () => {
     if (!confirm("Delete this memory? This can't be undone 🥲")) return;
     const id = editing.id;
@@ -1023,6 +1036,7 @@
     for (const s of STUDIOS) if (settings.avatar[s] === id) settings.avatar[s] = null;
     saveSettings();
     closeViewer(); render(); toast("Deleted");
+    act("delete", "deleted a memory");
   };
   $("#moveBtn").onclick = () => {
     const box = $("#moveOpts");
@@ -1037,6 +1051,7 @@
         await commit({ studio: s });
         closeViewer(); render();
         toast(`Moved to ${settings.studioName[s]}`);
+        act("move", `moved a memory to ${settings.studioName[s]}`);
       };
       box.appendChild(b);
     }
@@ -1239,6 +1254,7 @@
   async function enterCloud() {
     if (stopWatch) stopWatch();
     mode = "cloud";
+    startSocial();
     items = [...pending.values()];
     space = null;
     render();
@@ -1248,7 +1264,6 @@
         setOffline(fromCache);
         stories = all.filter(isStory);
         refreshOpenStory();
-        noticeReplies();
         const list = all.filter((i) => !isStory(i));
         const ids = new Set(list.map((m) => m.id));
         for (const id of ids) pending.delete(id);
@@ -1276,6 +1291,8 @@
           renderHeader();
         }
         updatePill();
+        paintBadges();
+        if (!$("#chat").hidden) renderChat();
         if (!$("#cloud").hidden) refreshCloud();
       },
       onError(e) {
@@ -1287,6 +1304,7 @@
 
   async function exitCloud() {
     if (stopWatch) { stopWatch(); stopWatch = null; }
+    stopSocial();
     if (mode !== "cloud") { updatePill(); return; }
     mode = "local";
     space = null;
@@ -1324,6 +1342,7 @@
   // Upload items one after another; each shows on both phones as soon as it's done.
   async function uploadQueue(list, label) {
     const done = [];
+    let firstUp = null;
     for (const [n, { item, blob }] of list.entries()) {
       if (mode !== "cloud") break;
       const p = { ...item, blob: undefined, thumbBlob: undefined, pending: true, progress: 0, mime: blob.type };
@@ -1338,7 +1357,8 @@
         const t = item.thumbBlob || (await makeThumb(blob));
         const slow = setTimeout(() => toast("Still saving… check your internet 📶 Keep the app open"), 30000);
         try {
-          await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); }, t);
+          const res = await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); }, t);
+        if (!firstUp) firstUp = res;
         } finally { clearTimeout(slow); }
         done.push(item.id);
       } catch (e) {
@@ -1355,6 +1375,11 @@
     const ok = done.length;
     clProgress(ok ? `Uploaded ${ok} 💕` : "");
     if (ok) toast(`Shared ${ok} ${ok === 1 ? "memory" : "memories"} 💕`);
+    if (ok && firstUp) {
+      const vids = list.filter((e) => done.includes(e.item.id) && e.item.type === "video").length;
+      const what = ok === 1 ? (vids ? "a video" : "a photo") : vids === ok ? `${ok} videos` : vids ? `${ok} memories` : `${ok} photos`;
+      act("add", `added ${what} to ${settings.studioName[firstUp.studio] || "our studio"}`, firstUp);
+    }
     return done;
   }
 
@@ -1610,6 +1635,7 @@
     const alive = new Set(stories.map((y) => y.id));
     try { localStorage.setItem("om_seen", JSON.stringify([...seenIds].filter((id) => alive.has(id)))); } catch {}
     if (mode === "cloud") cloud.markSeen(x.id).catch(() => {});
+    if (mode === "cloud" && x.by !== myUid()) act("seen", "viewed your story 👀", { id: x.id, kind: "story" });
   }
   let postingFor = null; // person whose story is uploading
   function renderRings() {
@@ -1834,6 +1860,7 @@
         stories.push(st);
       }
       toast("Your story is up for 24 hours 💗");
+      act("story", "posted a new story ✨");
     } catch (e) {
       console.error(e);
       toast("Couldn't post the story 😢");
@@ -1994,6 +2021,10 @@
     const other = settings.personName[x.person] || "";
     try {
       await cloud.addReply(x.id, text);
+      cloud.sendMessage({
+        text, person: iAm || PEOPLE.find((p) => p !== x.person),
+        story: { id: x.id, person: x.person, type: x.type, thumb: x.thumbUrl || (x.type === "image" ? x.url : "") || "" },
+      }).catch((e) => console.warn("chat copy failed", e));
       x.replies = [...(x.replies || []), { from: myUid(), text, at: Date.now() }];
       svNotice(text === "💗" ? `💗 Liked ${other}'s story` : `✓ Sent to ${other}`);
       paintStoryHeart();
@@ -2102,6 +2133,7 @@
         items.push(copy); sortItems(); render();
       }
       toast(`Saved to ${settings.studioName.together} 📌`);
+      act("keep", `saved a story to ${settings.studioName.together} 📌`);
     } catch (err) { console.error(err); toast("Couldn't save 😢"); }
   };
 
@@ -2661,6 +2693,257 @@
     const v = $("#seBase video"); if (v) v.play().catch(() => {});
     if (SE.music) playMusicPreview();
   });
+
+  // ---------- notifications & chat ----------
+  let messages = [], activity = [], stopMsgs = null, stopAct = null, socialReady = false;
+  const otherPerson = () => (iAm ? PEOPLE.find((p) => p !== iAm) : null);
+  const personOf = (x) => x.person || (x.by === myUid() ? iAm : otherPerson()) || "emma";
+  const nameOf = (p) => (p ? settings.personName[p] : "Your partner");
+
+  // Tell my partner what I just did (shared space only).
+  function act(type, text, it) {
+    if (mode !== "cloud" || !cloud) return;
+    const a = { type, text, person: iAm || null };
+    if (it && it.id) a.ref = it.id;
+    if (it && it.kind === "story") a.refKind = "story";
+    if (it && (it.thumbUrl || (it.type === "image" && it.url))) a.thumb = it.thumbUrl || it.url;
+    cloud.logActivity(a).catch((e) => console.warn("activity not saved", e));
+  }
+
+  function startSocial() {
+    stopSocial();
+    socialReady = false;
+    $("#actBtn").hidden = false;
+    $("#chatBtn").hidden = false;
+    let firstAct = true, firstMsg = true;
+    const known = new Set();
+    stopAct = cloud.watchActivity((list) => {
+      activity = list;
+      // a toast for anything new my partner did while the app is open
+      for (const a of list) {
+        if (known.has(a.id)) continue;
+        known.add(a.id);
+        if (!firstAct && a.by !== myUid() && Date.now() - a.at < 120000) toast(`🔔 ${nameOf(personOf(a))} ${a.text}`);
+      }
+      firstAct = false;
+      paintBadges();
+      if (!$("#actSheet").hidden) renderActivity();
+      pruneActivity();
+    }, (e) => socialError(e));
+    const seenMsg = new Set();
+    stopMsgs = cloud.watchMessages((list) => {
+      messages = list;
+      for (const m of list) {
+        if (seenMsg.has(m.id)) continue;
+        seenMsg.add(m.id);
+        if (!firstMsg && m.by !== myUid() && $("#chat").hidden) toast(`💬 ${nameOf(personOf(m))}: ${m.story ? "replied to your story · " : ""}${m.text}`);
+      }
+      firstMsg = false;
+      paintBadges();
+      if (!$("#chat").hidden) { renderChat(); markChatRead(); }
+    }, (e) => socialError(e));
+  }
+  function stopSocial() {
+    if (stopAct) stopAct();
+    if (stopMsgs) stopMsgs();
+    stopAct = stopMsgs = null;
+    messages = []; activity = [];
+    $("#actBtn").hidden = true;
+    $("#chatBtn").hidden = true;
+  }
+  let socialWarned = false;
+  function socialError(e) {
+    console.warn("chat/notifications", e);
+    if (/permission/.test((e && e.code) || "") && !socialWarned) {
+      socialWarned = true;
+      toast("Chat needs the new database rules (see setup) 🙏");
+    }
+  }
+  // my own notifications older than 30 days are cleaned up
+  let pruned = false;
+  function pruneActivity() {
+    if (pruned) return;
+    pruned = true;
+    for (const a of activity) if (a.by === myUid() && Date.now() - a.at > 30 * DAY) cloud.deleteActivity(a.id).catch(() => {});
+  }
+
+  const actSeenKey = () => "om_act_seen_" + (myUid() || "");
+  const actSeenAt = () => { try { return +localStorage.getItem(actSeenKey()) || 0; } catch { return 0; } };
+  const readAt = (uid) => (space && space.reads && space.reads[uid]) || 0;
+  function paintBadges() {
+    const nAct = activity.filter((a) => a.by !== myUid() && a.at > actSeenAt()).length;
+    const nMsg = messages.filter((m) => m.by !== myUid() && m.at > readAt(myUid())).length;
+    const put = (el, n) => { el.hidden = !n; el.textContent = n > 9 ? "9+" : n; };
+    put($("#actBadge"), nAct);
+    put($("#chatBadge"), nMsg);
+  }
+
+  // ----- notification list -----
+  function renderActivity() {
+    const list = activity.filter((a) => a.by !== myUid());
+    const box = $("#actList");
+    if (!list.length) { box.innerHTML = '<p class="note act-empty">Nothing yet. When your partner adds photos, posts a story or likes something, it shows up here 💌</p>'; return; }
+    const seenAt = actSeenAt();
+    box.innerHTML = "";
+    for (const a of list) {
+      const row = document.createElement("button");
+      row.className = "act-row" + (a.at > seenAt ? " new" : "");
+      row.innerHTML = `<span class="pp-img act-av"></span><span class="act-txt"><b></b> <span></span><small></small></span>`;
+      paintCircle(row.querySelector(".act-av"), personOf(a));
+      row.querySelector("b").textContent = nameOf(personOf(a));
+      row.querySelector(".act-txt > span").textContent = a.text;
+      row.querySelector("small").textContent = agoText(a.at) + " ago";
+      if (a.thumb) { const im = document.createElement("img"); im.className = "act-thumb"; im.src = a.thumb; im.alt = ""; row.appendChild(im); }
+      row.onclick = () => openActivity(a);
+      box.appendChild(row);
+    }
+  }
+  function openActivity(a) {
+    $("#actSheet").hidden = true;
+    if (a.refKind === "story" || a.type === "story") {
+      const p = a.type === "seen" ? iAm : personOf(a);
+      if (p && liveStories(p).length) openStories(p); else toast("That story has ended 🌙");
+      return;
+    }
+    const it = items.find((i) => i.id === a.ref);
+    if (!it) { if (a.ref) toast("That memory isn't here anymore"); return; }
+    if (it.studio !== current) switchStudio(it.studio);
+    openViewer(it.id);
+  }
+  $("#actBtn").onclick = () => {
+    renderActivity();
+    $("#actSheet").hidden = false;
+    try { localStorage.setItem(actSeenKey(), String(Date.now())); } catch {}
+    paintBadges();
+  };
+
+  // ----- chat -----
+  const isEmojiOnly = (t) => /^(\p{Extended_Pictographic}|\p{Emoji_Component}|‍|️|\s){1,8}$/u.test(t) && !/^[\d#*\s]+$/.test(t);
+  function dayLabel(t) {
+    const d = new Date(t), today = new Date();
+    const y = new Date(); y.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return "Today";
+    if (d.toDateString() === y.toDateString()) return "Yesterday";
+    return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: d.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  }
+  const timeLabel = (t) => new Date(t).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  function renderChat() {
+    const box = $("#chatList");
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    box.innerHTML = "";
+    if (!messages.length) {
+      box.innerHTML = `<div class="chat-empty"><span class="pp-img"></span><b></b><p>Say hi 💗<br />Replies to stories show up here too.</p></div>`;
+      paintCircle(box.querySelector(".pp-img"), otherPerson() || "emma");
+      box.querySelector("b").textContent = nameOf(otherPerson());
+      return;
+    }
+    let lastDay = "", lastBy = null, lastAt = 0;
+    const partnerRead = space && space.reads ? Math.max(0, ...Object.entries(space.reads).filter(([u]) => u !== myUid()).map(([, v]) => v)) : 0;
+    const myLast = [...messages].reverse().find((m) => m.by === myUid());
+    for (const m of messages) {
+      const dl = dayLabel(m.at);
+      if (dl !== lastDay) { const d = document.createElement("div"); d.className = "chat-day"; d.textContent = dl; box.appendChild(d); lastDay = dl; lastBy = null; }
+      const mine = m.by === myUid();
+      const row = document.createElement("div");
+      row.className = "msg " + (mine ? "me" : "them") + (lastBy === m.by && m.at - lastAt < 120000 ? " cont" : "");
+      if (m.story) {
+        const card = document.createElement("div");
+        card.className = "msg-story";
+        const owner = m.story.person;
+        card.innerHTML = `<small></small>${m.story.thumb ? '<img alt="" />' : '<span class="msg-story-ph">✨</span>'}`;
+        card.querySelector("small").textContent = mine ? `You replied to ${owner === iAm ? "your" : nameOf(owner) + "'s"} story` : `Replied to your story`;
+        if (m.story.thumb) card.querySelector("img").src = m.story.thumb;
+        card.onclick = () => { if (liveStories(owner).length) { closeChat(); openStories(owner); } else toast("That story has ended 🌙"); };
+        row.appendChild(card);
+      }
+      const b = document.createElement("div");
+      b.className = "bubble" + (isEmojiOnly(m.text) ? " big" : "");
+      b.textContent = m.text;
+      b.title = timeLabel(m.at);
+      row.appendChild(b);
+      if (m._pending) { const s = document.createElement("small"); s.className = "msg-st"; s.textContent = "Sending…"; row.appendChild(s); }
+      else if (mine && myLast && m.id === myLast.id) {
+        const s = document.createElement("small");
+        s.className = "msg-st";
+        s.textContent = partnerRead >= m.at ? "Seen" : "Sent";
+        row.appendChild(s);
+      }
+      box.appendChild(row);
+      lastBy = m.by; lastAt = m.at;
+    }
+    if (nearBottom || !renderChat._did) box.scrollTop = box.scrollHeight;
+    renderChat._did = true;
+  }
+  let readT = 0;
+  function markChatRead() {
+    const last = messages.filter((m) => m.by !== myUid()).pop();
+    if (!last || readAt(myUid()) >= last.at) return;
+    clearTimeout(readT);
+    readT = setTimeout(() => cloud.markRead(Date.now()).catch(() => {}), 400);
+  }
+  function openChat() {
+    if (!iAm) { askWho(() => openChat()); return; }
+    const p = otherPerson();
+    paintCircle($("#chatAv"), p);
+    $("#chatName").textContent = nameOf(p);
+    $("#chatSub").textContent = "Only the two of you 💞";
+    renderChat._did = false;
+    $("#chat").hidden = false;
+    document.body.style.overflow = "hidden";
+    renderChat();
+    markChatRead();
+  }
+  function closeChat() {
+    $("#chat").hidden = true;
+    document.body.style.overflow = "";
+    $("#chatIn").blur();
+  }
+  $("#chatBtn").onclick = openChat;
+  $("#chatBack").onclick = closeChat;
+  function growChat() {
+    const t = $("#chatIn");
+    t.style.height = "auto";
+    t.style.height = Math.min(120, t.scrollHeight) + "px";
+    const has = !!t.value.trim();
+    $("#chatSend").hidden = !has;
+    $("#chatHeart").hidden = has;
+  }
+  async function sendChat(text) {
+    text = (text || "").trim().slice(0, 1000);
+    if (!text) return;
+    try {
+      await cloud.sendMessage({ text, person: iAm });
+    } catch (e) {
+      console.error(e);
+      toast(/permission/.test(e.code || "") ? "Chat needs the new database rules 🙏" : "Couldn't send. Check your internet 📶");
+      return false;
+    }
+    return true;
+  }
+  $("#chatIn").addEventListener("input", growChat);
+  $("#chatIn").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#chatSend").click(); } });
+  $("#chatSend").onclick = () => {
+    const t = $("#chatIn"), v = t.value;
+    if (!v.trim()) return;
+    t.value = ""; growChat();
+    sendChat(v).then((ok) => { if (ok === false) { t.value = v; growChat(); } });
+  };
+  $("#chatHeart").onclick = () => {
+    const h = $("#chatHeart");
+    h.classList.remove("pop"); void h.offsetWidth; h.classList.add("pop");
+    sendChat("💗");
+  };
+  $$("#chatBar button").forEach((b) => b.addEventListener("pointerdown", (e) => { if (document.activeElement === $("#chatIn")) e.preventDefault(); }));
+  function chatKeyboard() {
+    const vv = window.visualViewport;
+    if (!vv || $("#chat").hidden) return;
+    const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+    $("#chat").style.setProperty("--kb", kb + "px");
+    const box = $("#chatList");
+    box.scrollTop = box.scrollHeight;
+  }
+  if (window.visualViewport) { visualViewport.addEventListener("resize", chatKeyboard); visualViewport.addEventListener("scroll", chatKeyboard); }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#chat").hidden) closeChat(); });
 
   // ---------- start ----------
   async function init() {

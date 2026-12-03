@@ -219,6 +219,26 @@ export const addReply = (id, text) =>
 // Keep a story's file when the story expires (it was saved to a studio).
 export const keepFile = (id) => F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { keepFile: true });
 
+// ----- chat -----
+export function watchMessages(cb, onError) {
+  const q = F.query(F.collection(db, "spaces", spaceId, "messages"), F.orderBy("at"), F.limitToLast(300));
+  return F.onSnapshot(q, { includeMetadataChanges: true },
+    (s) => cb(s.docs.map((d) => ({ ...d.data(), id: d.id, _pending: d.metadata.hasPendingWrites }))), onError);
+}
+export const sendMessage = (m) =>
+  F.addDoc(F.collection(db, "spaces", spaceId, "messages"), { ...m, by: user.uid, at: Date.now() });
+// when I last read the chat (lets my partner see "Seen")
+export const markRead = (ts) => F.setDoc(F.doc(db, "spaces", spaceId), { reads: { [user.uid]: ts } }, { merge: true });
+
+// ----- notifications -----
+export function watchActivity(cb, onError) {
+  const q = F.query(F.collection(db, "spaces", spaceId, "activity"), F.orderBy("at", "desc"), F.limit(60));
+  return F.onSnapshot(q, (s) => cb(s.docs.map((d) => ({ ...d.data(), id: d.id }))), onError);
+}
+export const logActivity = (a) =>
+  F.addDoc(F.collection(db, "spaces", spaceId, "activity"), { ...a, by: user.uid, at: Date.now() });
+export const deleteActivity = (id) => F.deleteDoc(F.doc(db, "spaces", spaceId, "activity", id));
+
 // Remember that I watched a story (lets the poster see "Seen").
 export const markSeen = (id) =>
   F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { seenBy: F.arrayUnion(user.uid) });
