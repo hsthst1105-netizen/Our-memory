@@ -13,7 +13,9 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Quicksand:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" />
+  <!-- fonts load in the background so they never hold up the first paint -->
+  <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Quicksand:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&family=Quicksand:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" /></noscript>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -215,7 +217,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.02-30</p>
+      <p class="note version">App version 2026.12.03-33</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -343,14 +345,12 @@
       <div class="se-base" id="seBase"></div>
       <canvas class="se-draw" id="seDraw"></canvas>
       <div class="se-items" id="seItems"></div>
-      <div class="se-music" id="seMusicChip" hidden></div>
     </div>
     <div class="se-filtername" id="seFilterName"></div>
     <div class="se-top">
       <button class="sv-btn" id="seClose" aria-label="Discard">✕</button>
       <span class="sv-sp"></span>
       <button class="se-tool" id="seSave" aria-label="Save to phone">⬇</button>
-      <button class="se-tool" id="seMusic" aria-label="Music">🎵</button>
       <button class="se-tool" id="seStk" aria-label="Stickers">😊</button>
       <button class="se-tool" id="sePen" aria-label="Draw">✏️</button>
       <button class="se-tool se-aa" id="seText" aria-label="Text">Aa</button>
@@ -380,23 +380,9 @@
       <div class="se-colors" id="sePenColors"></div>
     </div>
     <div class="se-sheet" id="seStkSheet" hidden><div class="se-stk-grid" id="seStkGrid"></div></div>
-    <div class="se-sheet" id="seMusicSheet" hidden>
-      <h3>Music 🎵</h3>
-      <p class="note">Pick a song saved on your phone. Up to 15 seconds plays with your story.</p>
-      <button class="mini primary" id="seMusicPick">Choose a song</button>
-      <div class="se-trim" id="seMusicTrim" hidden>
-        <div class="se-mname" id="seMusicName"></div>
-        <label class="se-start">Start at <b id="seMusicAt">0:00</b><input type="range" id="seMusicStart" min="0" max="0" value="0" step="1" /></label>
-        <div class="share-row spread">
-          <button class="mini ghost danger" id="seMusicRemove">Remove</button>
-          <button class="mini primary" id="seMusicDone">Done</button>
-        </div>
-      </div>
-    </div>
     <div class="se-busy" id="seBusy" hidden>
       <div class="se-busy-card"><b id="seBusyText">Making your story…</b><div class="se-busy-bar"><i id="seBusyBar"></i></div></div>
     </div>
-    <input type="file" id="seMusicInput" accept="audio/*" hidden />
   </div>
 
   <!-- story viewer -->
