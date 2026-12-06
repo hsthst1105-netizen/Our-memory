@@ -2888,25 +2888,46 @@
     $("#chatReplyText").textContent = replyTo.text;
     $("#chatReplying").hidden = false;
     if (navigator.vibrate) navigator.vibrate(12);
-    $("#chatIn").focus();
   }
   function cancelReply() {
     replyTo = null;
     $("#chatReplying").hidden = true;
   }
   $("#chatReplyX").onclick = cancelReply;
+  // Hold a message: the reply bar appears while holding; the keyboard opens once,
+  // when the finger lifts. The lift must not count as a tap on the message, or it
+  // would take the focus away again and the keyboard would drop (the "jolt").
   function holdToReply(el, m) {
-    let t = 0, x0 = 0, y0 = 0;
-    const go = () => { el.classList.add("held"); setTimeout(() => el.classList.remove("held"), 250); startReply(m); };
+    let t = 0, x0 = 0, y0 = 0, fired = false;
+    const go = () => {
+      if (fired) return;
+      fired = true;
+      el.classList.add("held");
+      setTimeout(() => el.classList.remove("held"), 250);
+      startReply(m);
+    };
+    const lifted = (e) => {
+      clearTimeout(t);
+      if (!fired) return;
+      fired = false;
+      if (e && e.cancelable) e.preventDefault(); // no tap / click after a long press
+      $("#chatIn").focus({ preventScroll: true });
+    };
     el.addEventListener("pointerdown", (e) => {
+      fired = false;
       x0 = e.clientX; y0 = e.clientY;
       clearTimeout(t);
       t = setTimeout(go, 450);
     });
     el.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) clearTimeout(t); });
-    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => el.addEventListener(ev, () => clearTimeout(t)));
+    el.addEventListener("touchend", lifted, { passive: false });
+    el.addEventListener("touchcancel", lifted);
+    el.addEventListener("pointerup", (e) => { if (e.pointerType === "mouse") lifted(e); else clearTimeout(t); });
+    el.addEventListener("pointercancel", () => clearTimeout(t));
+    el.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") clearTimeout(t); });
     // phones may show their own long-press menu; use it as the reply gesture instead
-    el.addEventListener("contextmenu", (e) => { e.preventDefault(); clearTimeout(t); go(); });
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); go(); });
+    el.addEventListener("click", (e) => { if (el.classList.contains("held")) e.preventDefault(); });
   }
   function jumpTo(id) {
     const row = $(`#chatList .msg[data-id="${id}"]`);
@@ -2952,8 +2973,14 @@
     const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
     $("#chat").style.setProperty("--kb", kb + "px");
     const box = $("#chatList");
-    box.scrollTop = box.scrollHeight;
+    requestAnimationFrame(() => { box.scrollTop = box.scrollHeight - box.clientHeight - chatFromBottom; });
   }
+  // how far from the bottom the person is reading (kept when the keyboard moves)
+  let chatFromBottom = 0;
+  $("#chatList").addEventListener("scroll", () => {
+    const box = $("#chatList");
+    chatFromBottom = Math.max(0, box.scrollHeight - box.clientHeight - box.scrollTop);
+  }, { passive: true });
   if (window.visualViewport) { visualViewport.addEventListener("resize", chatKeyboard); visualViewport.addEventListener("scroll", chatKeyboard); }
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#chat").hidden) closeChat(); });
 
