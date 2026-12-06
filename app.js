@@ -1894,7 +1894,10 @@
   const PHOTO_MS = 5000;
   const agoText = (t) => {
     const m = Math.max(1, Math.round((Date.now() - t) / 60000));
-    return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`;
+    if (m < 60) return `${m}m`;
+    if (m < 1440) return `${Math.floor(m / 60)}h`;
+    const d = Math.floor(m / 1440);
+    return `${d} ${d === 1 ? "day" : "days"}`;
   };
 
   function openStories(s) {
@@ -2692,17 +2695,20 @@
   }
   // my own notifications older than 30 days are cleaned up
   let pruned = false;
+  const ACT_KEEP = 3 * DAY;
+  const freshAct = (a) => Date.now() - a.at <= ACT_KEEP;
   function pruneActivity() {
     if (pruned) return;
     pruned = true;
-    for (const a of activity) if (a.by === myUid() && Date.now() - a.at > 30 * DAY) cloud.deleteActivity(a.id).catch(() => {});
+    // notifications are kept for 3 days, then removed for good
+    for (const a of activity) if (Date.now() - a.at > ACT_KEEP) cloud.deleteActivity(a.id).catch(() => {});
   }
 
   const actSeenKey = () => "om_act_seen_" + (myUid() || "");
   const actSeenAt = () => { try { return +localStorage.getItem(actSeenKey()) || 0; } catch { return 0; } };
   const readAt = (uid) => (space && space.reads && space.reads[uid]) || 0;
   function paintBadges() {
-    const nAct = activity.filter((a) => a.by !== myUid() && a.at > actSeenAt()).length;
+    const nAct = activity.filter((a) => a.by !== myUid() && a.at > actSeenAt() && freshAct(a)).length;
     const nMsg = messages.filter((m) => m.by !== myUid() && m.at > readAt(myUid())).length;
     const put = (el, n) => { el.hidden = !n; el.textContent = n > 9 ? "9+" : n; };
     put($("#actBadge"), nAct);
@@ -2711,7 +2717,7 @@
 
   // ----- notification list -----
   function renderActivity() {
-    const list = activity.filter((a) => a.by !== myUid());
+    const list = activity.filter((a) => a.by !== myUid() && freshAct(a));
     const box = $("#actList");
     if (!list.length) { box.innerHTML = '<p class="note act-empty">Nothing yet. When your partner adds photos, posts a story or likes something, it shows up here 💌</p>'; return; }
     const seenAt = actSeenAt();
@@ -2724,7 +2730,13 @@
       row.querySelector("b").textContent = nameOf(personOf(a));
       row.querySelector(".act-txt > span").textContent = a.text;
       row.querySelector("small").textContent = agoText(a.at) + " ago";
-      if (a.thumb) { const im = document.createElement("img"); im.className = "act-thumb"; im.src = a.thumb; im.alt = ""; row.appendChild(im); }
+      if (a.thumb) {
+        const im = document.createElement("img");
+        im.className = "act-thumb"; im.alt = "";
+        im.onerror = () => im.remove(); // the photo was deleted since
+        im.src = a.thumb;
+        row.appendChild(im);
+      }
       row.onclick = () => openActivity(a);
       box.appendChild(row);
     }
@@ -2794,10 +2806,24 @@
         card.onclick = () => { if (liveStories(owner).length) { closeChat(); openStories(owner); } else toast("That story has ended 🌙"); };
         row.appendChild(card);
       }
+      row.dataset.id = m.id;
+      if (m.replyTo) {
+        const q = document.createElement("div");
+        q.className = "msg-quote";
+        q.innerHTML = "<small></small><span></span>";
+        const toMe = m.replyTo.by === myUid();
+        q.querySelector("small").textContent = mine
+          ? (toMe ? "You replied to yourself" : `You replied to ${nameOf(otherPerson())}`)
+          : (toMe ? "Replied to you" : `Replied to ${nameOf(otherPerson())}`);
+        q.querySelector("span").textContent = m.replyTo.text;
+        q.onclick = () => jumpTo(m.replyTo.id);
+        row.appendChild(q);
+      }
       const b = document.createElement("div");
       b.className = "bubble" + (isEmojiOnly(m.text) ? " big" : "");
       b.textContent = m.text;
       b.title = timeLabel(m.at);
+      holdToReply(b, m);
       row.appendChild(b);
       if (m._pending) { const s = document.createElement("small"); s.className = "msg-st"; s.textContent = "Sending…"; row.appendChild(s); }
       else if (mine && myLast && m.id === myLast.id) {
@@ -2833,6 +2859,7 @@
     markChatRead();
   }
   function closeChat() {
+    cancelReply();
     $("#chat").hidden = true;
     $("#chatBtn").classList.remove("on"); $("#homeBtn").classList.add("on");
     document.body.style.overflow = "";
@@ -2853,13 +2880,53 @@
     $("#chatSend").hidden = !has;
     $("#chatHeart").hidden = has;
   }
+  // ----- reply to a message (long-press) -----
+  let replyTo = null;
+  function startReply(m) {
+    replyTo = { id: m.id, by: m.by, text: (m.text || "").slice(0, 140) };
+    $("#chatReplyWho").textContent = m.by === myUid() ? "Replying to yourself" : `Replying to ${nameOf(otherPerson())}`;
+    $("#chatReplyText").textContent = replyTo.text;
+    $("#chatReplying").hidden = false;
+    if (navigator.vibrate) navigator.vibrate(12);
+    $("#chatIn").focus();
+  }
+  function cancelReply() {
+    replyTo = null;
+    $("#chatReplying").hidden = true;
+  }
+  $("#chatReplyX").onclick = cancelReply;
+  function holdToReply(el, m) {
+    let t = 0, x0 = 0, y0 = 0;
+    const go = () => { el.classList.add("held"); setTimeout(() => el.classList.remove("held"), 250); startReply(m); };
+    el.addEventListener("pointerdown", (e) => {
+      x0 = e.clientX; y0 = e.clientY;
+      clearTimeout(t);
+      t = setTimeout(go, 450);
+    });
+    el.addEventListener("pointermove", (e) => { if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) clearTimeout(t); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => el.addEventListener(ev, () => clearTimeout(t)));
+    // phones may show their own long-press menu; use it as the reply gesture instead
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); clearTimeout(t); go(); });
+  }
+  function jumpTo(id) {
+    const row = $(`#chatList .msg[data-id="${id}"]`);
+    if (!row) { toast("That message is too old to show here"); return; }
+    row.scrollIntoView({ behavior: "smooth", block: "center" });
+    row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+  }
+
   async function sendChat(text) {
     text = (text || "").trim().slice(0, 1000);
     if (!text) return;
+    const msg = { text, person: iAm };
+    if (replyTo) msg.replyTo = replyTo;
+    const was = replyTo;
+    cancelReply();
     try {
-      await cloud.sendMessage({ text, person: iAm });
+      await cloud.sendMessage(msg);
     } catch (e) {
       console.error(e);
+      if (was) { replyTo = was; $("#chatReplying").hidden = false; }
       toast(/permission/.test(e.code || "") ? "Chat needs the new database rules 🙏" : "Couldn't send. Check your internet 📶");
       return false;
     }

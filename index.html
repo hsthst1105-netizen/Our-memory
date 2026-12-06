@@ -217,7 +217,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.03-33</p>
+      <p class="note version">App version 2026.12.06-34</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -440,6 +440,10 @@
       <div class="chat-who"><b id="chatName"></b><small id="chatSub"></small></div>
     </div>
     <div class="chat-list" id="chatList"></div>
+    <div class="chat-replying" id="chatReplying" hidden>
+      <div><small id="chatReplyWho"></small><span id="chatReplyText"></span></div>
+      <button class="sv-btn dark" id="chatReplyX" aria-label="Cancel reply">✕</button>
+    </div>
     <div class="chat-bar" id="chatBar">
       <textarea id="chatIn" rows="1" maxlength="1000" placeholder="Message…" autocomplete="off" enterkeyhint="send"
         data-form-type="other" aria-label="Message"></textarea>

@@ -706,3 +706,20 @@ input { font: inherit; color: inherit; }
 .bn.add:active { background: none; }
 .bn .nbadge { top: 2px; right: calc(50% - 22px); }
 .cloud-pill { margin-left: auto; }
+
+/* reply to a message */
+.bubble { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .15s; }
+.bubble.held { transform: scale(.96); }
+.msg-quote { max-width: 100%; margin-bottom: -6px; padding: 7px 12px 12px; border-radius: 16px; background: #f6f1f4; color: var(--ink-soft);
+  font-size: 13px; cursor: pointer; border-left: 3px solid var(--pink); }
+.msg.me .msg-quote { border-left: 0; border-right: 3px solid var(--pink); text-align: right; }
+.msg-quote small { display: block; font-size: 11px; font-weight: 700; color: var(--pink-deep); margin-bottom: 2px; }
+.msg-quote span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.msg.flash .bubble { animation: flash 1.2s ease; }
+@keyframes flash { 0%, 60% { box-shadow: 0 0 0 4px var(--pink-soft); } 100% { box-shadow: none; } }
+.chat-replying { display: flex; align-items: center; gap: 8px; margin: 0 10px 6px; padding: 8px 6px 8px 14px; border-radius: 16px;
+  background: var(--pink-soft); border-left: 4px solid var(--pink-deep); }
+.chat-replying[hidden] { display: none; }
+.chat-replying > div { flex: 1; min-width: 0; }
+.chat-replying small { display: block; font-size: 12px; font-weight: 800; color: var(--pink-deep); }
+.chat-replying span { display: block; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
