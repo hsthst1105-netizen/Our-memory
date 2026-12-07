@@ -1259,6 +1259,8 @@
     offlineT = setTimeout(() => { offline = true; updatePill(); }, 6000);
   }
 
+  const firstData = { items: false, space: false };
+  function maybeReady() { if (firstData.items && firstData.space) appReady(); }
   async function enterCloud() {
     if (stopWatch) stopWatch();
     mode = "cloud";
@@ -1269,6 +1271,7 @@
     updatePill();
     stopWatch = cloud.watch({
       onItems(all, fromCache) {
+        firstData.items = true;
         setOffline(fromCache);
         stories = all.filter(isStory);
         refreshOpenStory();
@@ -1281,10 +1284,12 @@
         scheduleRender();
         scheduleBackfill();
         cleanupStories();
+        maybeReady();
         if (!$("#cloud").hidden) refreshCloud();
       },
       onSpace(data) {
-        if (!data) return;
+        firstData.space = true;
+        if (!data) { maybeReady(); return; }
         space = data;
         if (data.settings) {
           const s = data.settings;
@@ -1300,6 +1305,7 @@
         }
         updatePill();
         paintBadges();
+        maybeReady();
         if (!$("#chat").hidden) renderChat();
         if (!$("#cloud").hidden) refreshCloud();
       },
@@ -1564,18 +1570,19 @@
   async function startCloud() {
     try {
       const mod = await import("./cloud.js");
-      if (!mod.enabled) return;
+      if (!mod.enabled) { appReady(); return; }
       cloud = mod;
       updatePill();
       await cloud.init(async ({ user, spaceId }) => {
         me = user;
         cloudReady = true;
-        if (user && spaceId) await enterCloud();
-        else await exitCloud();
+        if (user && spaceId) await enterCloud(); // ready after the first photos and settings arrive
+        else { await exitCloud(); appReady(); }
         if (!$("#cloud").hidden) refreshCloud();
       });
     } catch (e) {
       console.warn("shared space unavailable", e);
+      appReady();
       if (cloud) toast("Couldn't reach the shared space. Showing this phone's photos");
     }
   }
@@ -3136,6 +3143,21 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#chat").hidden) closeChat(); });
 
   // ---------- start ----------
+  // ---------- entry screen ----------
+  let appShown = false;
+  async function appReady() {
+    if (appShown) return;
+    appShown = true;
+    // wait (briefly) for the fonts so text doesn't change shape after the screen appears
+    try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]); } catch {}
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const s = $("#splash");
+    if (!s) return;
+    s.classList.add("hide");
+    setTimeout(() => s.remove(), 400);
+  }
+  setTimeout(appReady, 6000); // never keep it up longer than this (slow or no internet)
+
   async function init() {
     applyTheme();
     try { const c = localStorage.getItem("om_current"); if (STUDIOS.includes(c)) current = c; } catch {}

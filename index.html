@@ -8,6 +8,34 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Our Memory" />
   <title>Our Memory</title>
+  <style>
+    /* entry screen: drawn before the app's own styles and fonts arrive */
+    .splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
+      background: radial-gradient(circle at 30% 20%, var(--sp2, #ffe5ec), transparent 60%), var(--sp1, #fff8f3); transition: opacity .35s ease, visibility .35s; }
+    .splash.hide { opacity: 0; visibility: hidden; }
+    .sp-in { display: flex; flex-direction: column; align-items: center; gap: 14px; animation: sp-up .5s ease both; }
+    .sp-in img { width: 96px; height: 96px; border-radius: 26px; box-shadow: 0 12px 30px rgba(0,0,0,.15); animation: sp-beat 1.6s ease-in-out infinite; }
+    .sp-in b { font: 700 26px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .5px; color: var(--sp3, #fb6f92); }
+    .sp-dots { display: flex; gap: 6px; }
+    .sp-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--sp3, #fb6f92); opacity: .3; animation: sp-dot 1.2s infinite; }
+    .sp-dots i:nth-child(2) { animation-delay: .2s; } .sp-dots i:nth-child(3) { animation-delay: .4s; }
+    @keyframes sp-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.08); } 30% { transform: scale(1); } 45% { transform: scale(1.05); } }
+    @keyframes sp-dot { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
+    @keyframes sp-up { from { opacity: 0; transform: translateY(8px); } }
+  </style>
+  <script>
+    // use the saved theme right away so the colors don't change after opening
+    (function () {
+      var T = { pink: ["#fff8f3", "#ffe5ec", "#fb6f92"], peach: ["#fff8f3", "#ffeadb", "#ff8a4c"], lavender: ["#fbf9ff", "#efe9ff", "#9479f5"],
+        mint: ["#f6fcfa", "#e3f7f0", "#3fbf9b"], sky: ["#f7fbff", "#e6f2ff", "#5aa6f5"], burgundy: ["#fdf7f8", "#f7e4e9", "#800020"] };
+      try {
+        var s = JSON.parse(localStorage.getItem("om_settings") || "{}"), t = T[s.theme] ? s.theme : "pink", d = document.documentElement;
+        d.setAttribute("data-theme", t);
+        d.style.setProperty("--sp1", T[t][0]); d.style.setProperty("--sp2", T[t][1]); d.style.setProperty("--sp3", T[t][2]);
+        var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute("content", T[t][2]);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -19,6 +47,13 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
+  <div class="splash" id="splash" aria-label="Opening Our Memory">
+    <div class="sp-in">
+      <img src="icons/icon-192.png" alt="" width="96" height="96" />
+      <b>Our Memory</b>
+      <span class="sp-dots"><i></i><i></i><i></i></span>
+    </div>
+  </div>
   <div class="bg-hearts" aria-hidden="true"></div>
 
   <main class="app">
@@ -217,7 +252,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.07-40</p>
+      <p class="note version">App version 2026.12.07-41</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
