@@ -1773,8 +1773,10 @@
       const mime = (CAM.rec.mimeType || type || "video/webm").split(";")[0];
       const b = new Blob(CAM.chunks, { type: mime });
       closeCamera();
-      if (b.size) composeStory(new File([b], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime, lastModified: Date.now() }));
+      // selfie videos play mirrored, the way they looked while filming
+      if (b.size) openEditor({ file: new File([b], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime, lastModified: Date.now() }), mirror: CAM.recFacing === "user" });
     };
+    CAM.recFacing = CAM.facing;
     CAM.rec.start(250);
     CAM.recStart = Date.now();
     $("#camera").classList.add("recording");
@@ -2221,6 +2223,7 @@
   function openEditor(src) {
     closeEditorMedia();
     SE.items = []; SE.strokes = []; SE.filter = 0; SE.sel = null;
+    SE.mirror = !!src.mirror;
     const box = $("#seBase");
     box.innerHTML = "";
     if (src.frames) {
@@ -2249,6 +2252,7 @@
       m.src = SE.fileUrl;
       box.appendChild(m);
       if (SE.kind === "video") m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
+      if (SE.mirror) m.style.transform = "scaleX(-1)";
       SE.base = m;
     }
     applySeFilter(false);
@@ -2580,7 +2584,11 @@
         const t = (performance.now() - t0) / 1000;
         x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
         x.filter = filt;
-        if (vid) drawCover(x, vid, vid.videoWidth || W, vid.videoHeight || H, W, H);
+        if (vid) {
+          if (SE.mirror) { x.save(); x.translate(W, 0); x.scale(-1, 1); }
+          drawCover(x, vid, vid.videoWidth || W, vid.videoHeight || H, W, H);
+          if (SE.mirror) x.restore();
+        }
         else if (seq) { const f = SE.frames[seq[Math.floor(t * 15) % seq.length]]; drawCover(x, f, f.width, f.height, W, H); }
         else drawCover(x, SE.base, SE.base.naturalWidth, SE.base.naturalHeight, W, H);
         x.filter = "none";
