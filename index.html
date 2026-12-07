@@ -17,17 +17,16 @@
     .splash.hide { opacity: 0; visibility: hidden; }
     .sp-stars i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: var(--sp3, #fb6f92);
       opacity: 0; animation: sp-twinkle 3s ease-in-out var(--d) infinite; }
-    .sp-in { position: relative; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center; }
-    .sp-in img { width: 84px; height: 84px; border-radius: 24px; box-shadow: 0 12px 30px rgba(0,0,0,.14); animation: sp-up .6s ease both, sp-beat 1.6s ease-in-out .6s infinite; }
-    .sp-love { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--sp3, #fb6f92); }
-    .sp-l1 { font: 600 17px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 6px; text-transform: uppercase; opacity: .85;
-      animation: sp-up .7s ease .25s both; }
+    .sp-icon { position: absolute; left: 50%; top: 50%; width: 112px; height: 112px; margin: -56px 0 0 -56px; border-radius: 30px;
+      box-shadow: 0 12px 30px rgba(0,0,0,.12); animation: sp-beat 1.6s ease-in-out .8s infinite; }
+    .sp-l1 { position: absolute; left: 0; right: 0; bottom: calc(50% + 86px); text-align: center; color: var(--sp3, #fb6f92); opacity: .9;
+      font: 600 17px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: 6px; text-transform: uppercase; }
+    .sp-below { position: absolute; left: 0; right: 0; top: calc(50% + 74px); display: flex; flex-direction: column; align-items: center; gap: 14px; }
     .sp-l2 { font: 500 48px/1.15 "Snell Roundhand", "Dancing Script", "Apple Chancery", "Segoe Script", cursive; letter-spacing: .5px;
       background: linear-gradient(90deg, var(--sp3, #fb6f92), #c77dff, var(--sp3, #fb6f92)); background-size: 200% 100%;
-      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
-      animation: sp-up .9s ease .65s both, sp-shine 3.5s linear 1.4s infinite; }
+      -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: sp-shine 3.5s linear infinite; }
     .sp-l2 em { font-style: normal; -webkit-text-fill-color: initial; }
-    .sp-dots { display: flex; gap: 6px; margin-top: 6px; animation: sp-up .6s ease 1s both; }
+    .sp-dots { display: flex; gap: 6px; }
     .sp-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--sp3, #fb6f92); opacity: .3; animation: sp-dot 1.2s infinite; }
     .sp-dots i:nth-child(2) { animation-delay: .2s; } .sp-dots i:nth-child(3) { animation-delay: .4s; }
     @keyframes sp-beat { 0%, 100% { transform: scale(1); } 15% { transform: scale(1.07); } 30% { transform: scale(1); } 45% { transform: scale(1.04); } }
@@ -62,9 +61,10 @@
 <body>
   <div class="splash" id="splash" aria-label="I love you, my universe">
     <div class="sp-stars" aria-hidden="true"><i style="left:33.4%;top:17.2%;--d:1.95s;--s:2px"></i><i style="left:80.2%;top:11.8%;--d:1.75s;--s:4px"></i><i style="left:23.2%;top:11.1%;--d:1.25s;--s:2px"></i><i style="left:11.5%;top:42.9%;--d:2.48s;--s:2px"></i><i style="left:92.1%;top:62.3%;--d:1.75s;--s:2px"></i><i style="left:57.2%;top:40.3%;--d:2.93s;--s:2px"></i><i style="left:55.3%;top:15.5%;--d:1.26s;--s:4px"></i><i style="left:14.1%;top:32.0%;--d:2.45s;--s:2px"></i><i style="left:12.7%;top:56.7%;--d:0.56s;--s:2px"></i><i style="left:54.5%;top:8.9%;--d:0.18s;--s:2px"></i><i style="left:49.7%;top:53.0%;--d:2.33s;--s:3px"></i><i style="left:58.0%;top:45.6%;--d:0.90s;--s:2px"></i><i style="left:68.7%;top:25.9%;--d:1.72s;--s:4px"></i><i style="left:49.5%;top:35.3%;--d:1.35s;--s:4px"></i><i style="left:95.1%;top:14.1%;--d:1.25s;--s:3px"></i><i style="left:17.3%;top:49.0%;--d:0.12s;--s:2px"></i><i style="left:74.9%;top:56.9%;--d:2.63s;--s:3px"></i><i style="left:35.0%;top:35.9%;--d:1.49s;--s:3px"></i><i style="left:9.5%;top:11.8%;--d:0.81s;--s:2px"></i><i style="left:8.7%;top:68.9%;--d:1.94s;--s:3px"></i><i style="left:29.8%;top:39.3%;--d:2.01s;--s:2px"></i><i style="left:91.4%;top:36.4%;--d:1.83s;--s:3px"></i><i style="left:8.5%;top:75.2%;--d:0.39s;--s:2px"></i><i style="left:40.4%;top:89.2%;--d:1.49s;--s:2px"></i><i style="left:45.2%;top:54.6%;--d:2.65s;--s:3px"></i><i style="left:84.2%;top:29.2%;--d:1.25s;--s:3px"></i><i style="left:67.2%;top:38.8%;--d:0.69s;--s:2px"></i><i style="left:19.6%;top:24.8%;--d:0.70s;--s:3px"></i><i style="left:81.1%;top:20.1%;--d:0.85s;--s:2px"></i><i style="left:42.4%;top:37.7%;--d:1.70s;--s:2px"></i><i style="left:67.9%;top:51.5%;--d:1.85s;--s:2px"></i><i style="left:45.9%;top:84.9%;--d:2.86s;--s:4px"></i><i style="left:39.9%;top:40.5%;--d:0.31s;--s:3px"></i><i style="left:8.9%;top:9.3%;--d:0.63s;--s:2px"></i></div>
-    <div class="sp-in">
-      <img src="icons/icon-192.png" alt="" width="84" height="84" />
-      <p class="sp-love"><span class="sp-l1">I love you</span><span class="sp-l2">my universe <em>✨</em></span></p>
+    <span class="sp-l1">I love you</span>
+    <img class="sp-icon" src="icons/icon-192.png" alt="" width="112" height="112" />
+    <div class="sp-below">
+      <span class="sp-l2">my universe <em>✨</em></span>
       <span class="sp-dots"><i></i><i></i><i></i></span>
     </div>
   </div>
@@ -266,7 +266,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.07-42</p>
+      <p class="note version">App version 2026.12.07-43</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
