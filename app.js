@@ -1746,7 +1746,6 @@
     c.width = v.videoWidth;
     c.height = v.videoHeight;
     const x = c.getContext("2d");
-    if (CAM.facing === "user") { x.translate(c.width, 0); x.scale(-1, 1); } // keep the selfie as you saw it
     x.drawImage(v, 0, 0);
     const fl = $("#camFlash");
     fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
@@ -1793,35 +1792,31 @@
   }
   (() => {
     const sh = $("#camShutter");
-    let down = false;
-    sh.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      down = true;
-      if (CAM.mode === "boom") return;
-      CAM.holdT = setTimeout(() => { if (down) startRecording(); }, 350);
+    let busy = false;
+    sh.addEventListener("pointerdown", (e) => e.preventDefault());
+    sh.addEventListener("click", async () => {
+      if (busy) return;
+      if (CAM.rec && CAM.rec.state === "recording") { stopRecording(); return; } // 2nd tap: stop
+      busy = true;
+      try {
+        if (CAM.mode === "video") startRecording(); // 1st tap: start
+        else if (CAM.mode === "boom") await captureBoomerang();
+        else takePhoto();
+      } finally { setTimeout(() => (busy = false), 400); }
     });
-    const up = () => {
-      if (!down) return;
-      down = false;
-      clearTimeout(CAM.holdT);
-      if (CAM.rec && CAM.rec.state === "recording") stopRecording();
-      else if (CAM.mode === "boom") captureBoomerang();
-      else takePhoto();
-    };
-    sh.addEventListener("pointerup", up);
-    sh.addEventListener("pointercancel", up);
-    sh.addEventListener("pointerleave", () => { if (down && CAM.rec && CAM.rec.state === "recording") up(); });
     sh.addEventListener("contextmenu", (e) => e.preventDefault());
   })();
   $("#camClose").onclick = closeCamera;
-  CAM.mode = "normal";
+  CAM.mode = "photo";
+  const CAM_HINT = { photo: "Tap to take a photo", video: "Tap to start · tap again to stop", boom: "Tap to make a Boomerang ∞" };
   $$("[data-cm]").forEach((b) =>
     (b.onclick = () => {
       if (CAM.rec && CAM.rec.state === "recording") return;
       CAM.mode = b.dataset.cm;
       $$("[data-cm]").forEach((x) => x.classList.toggle("on", x === b));
-      $("#camHint").textContent = CAM.mode === "boom" ? "Tap to make a Boomerang ∞" : "Tap for photo · Hold for video";
+      $("#camHint").textContent = CAM_HINT[CAM.mode];
       $("#camera").classList.toggle("boom", CAM.mode === "boom");
+      $("#camera").classList.toggle("video", CAM.mode === "video");
     })
   );
   // Boomerang: a quick burst of frames that plays forward and back.
@@ -1835,7 +1830,6 @@
       const c = document.createElement("canvas");
       c.width = W; c.height = H;
       const x = c.getContext("2d");
-      if (CAM.facing === "user") { x.translate(W, 0); x.scale(-1, 1); }
       x.drawImage(v, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k);
       frames.push(c);
       $("#camShutter").style.setProperty("--p", ((i + 1) / N) * 100 + "%");
