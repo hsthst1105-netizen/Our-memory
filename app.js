@@ -3151,6 +3151,9 @@
     // wait (briefly) for the fonts so text doesn't change shape after the screen appears
     try { await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1200))]); } catch {}
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    // leave the love note up long enough to read it
+    const left = 1700 - performance.now();
+    if (left > 0) await new Promise((r) => setTimeout(r, left));
     const s = $("#splash");
     if (!s) return;
     s.classList.add("hide");
