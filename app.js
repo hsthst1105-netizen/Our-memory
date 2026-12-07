@@ -2878,6 +2878,7 @@
   function closeChat() {
     cancelReply();
     closeMsgMenu();
+    $("#chat").style.animation = "";
     $("#chat").hidden = true;
     $("#chatBtn").classList.remove("on"); $("#homeBtn").classList.add("on");
     document.body.style.overflow = "";
@@ -2917,6 +2918,8 @@
         if (dir === "open") {
           if (mode !== "cloud" || !iAm) { on = false; $("#chatBtn").click(); return; } // shows what's missing
           chat.classList.add("drag");
+          // no pop-up animation for a swiped-in chat: it would replay when the slide ends (the jolt)
+          chat.style.animation = "none";
           chat.style.transform = "translateX(100%)";
           openChat();
         } else chat.classList.add("drag");
