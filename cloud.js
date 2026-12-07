@@ -227,6 +227,7 @@ export function watchMessages(cb, onError) {
 }
 export const sendMessage = (m) =>
   F.addDoc(F.collection(db, "spaces", spaceId, "messages"), { ...m, by: user.uid, at: Date.now() });
+export const deleteMessage = (id) => F.deleteDoc(F.doc(db, "spaces", spaceId, "messages", id));
 // when I last read the chat (lets my partner see "Seen")
 export const markRead = (ts) => F.setDoc(F.doc(db, "spaces", spaceId), { reads: { [user.uid]: ts } }, { merge: true });
 

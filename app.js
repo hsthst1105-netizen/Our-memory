@@ -2629,7 +2629,7 @@
   });
 
   // ---------- notifications & chat ----------
-  let messages = [], activity = [], stopMsgs = null, stopAct = null, socialReady = false;
+  let messages = [], reactions = [], activity = [], stopMsgs = null, stopAct = null, socialReady = false;
   const otherPerson = () => (iAm ? PEOPLE.find((p) => p !== iAm) : null);
   const personOf = (x) => x.person || (x.by === myUid() ? iAm : otherPerson()) || "emma";
   const nameOf = (p) => (p ? settings.personName[p] : "Your partner");
@@ -2666,11 +2666,16 @@
     }, (e) => socialError(e));
     const seenMsg = new Set();
     stopMsgs = cloud.watchMessages((list) => {
-      messages = list;
+      messages = list.filter((m) => m.kind !== "react");
+      reactions = list.filter((m) => m.kind === "react");
       for (const m of list) {
         if (seenMsg.has(m.id)) continue;
         seenMsg.add(m.id);
-        if (!firstMsg && m.by !== myUid() && $("#chat").hidden) toast(`💬 ${nameOf(personOf(m))}: ${m.story ? "replied to your story · " : ""}${m.text}`);
+        if (firstMsg || m.by === myUid()) continue;
+        if (m.kind === "react") {
+          const t = messages.find((x) => x.id === m.target);
+          if (t && t.by === myUid()) toast(`${nameOf(personOf(m))} reacted ${m.emoji} to your message`);
+        } else if ($("#chat").hidden) toast(`💬 ${nameOf(personOf(m))}: ${m.story ? "replied to your story · " : ""}${m.text}`);
       }
       firstMsg = false;
       paintBadges();
@@ -2825,6 +2830,16 @@
       b.title = timeLabel(m.at);
       holdToReply(b, m);
       row.appendChild(b);
+      const rs = reactions.filter((r) => r.target === m.id);
+      if (rs.length) {
+        const pill = document.createElement("button");
+        pill.className = "msg-react";
+        const uniq = [...new Set(rs.map((r) => r.emoji))];
+        pill.textContent = uniq.join("") + (rs.length > 1 ? " " + rs.length : "");
+        pill.title = rs.map((r) => `${r.by === myUid() ? "You" : nameOf(personOf(r))} ${r.emoji}`).join(" · ");
+        pill.onclick = () => toast(pill.title);
+        row.appendChild(pill);
+      }
       if (m._pending) { const s = document.createElement("small"); s.className = "msg-st"; s.textContent = "Sending…"; row.appendChild(s); }
       else if (mine && myLast && m.id === myLast.id) {
         const s = document.createElement("small");
@@ -2860,6 +2875,7 @@
   }
   function closeChat() {
     cancelReply();
+    closeMsgMenu();
     $("#chat").hidden = true;
     $("#chatBtn").classList.remove("on"); $("#homeBtn").classList.add("on");
     document.body.style.overflow = "";
@@ -2898,20 +2914,26 @@
   // when the finger lifts. The lift must not count as a tap on the message, or it
   // would take the focus away again and the keyboard would drop (the "jolt").
   function holdToReply(el, m) {
-    let t = 0, x0 = 0, y0 = 0, fired = false;
+    let t = 0, x0 = 0, y0 = 0, fired = false, lastTap = 0;
     const go = () => {
       if (fired) return;
       fired = true;
       el.classList.add("held");
       setTimeout(() => el.classList.remove("held"), 250);
-      startReply(m);
+      if (navigator.vibrate) navigator.vibrate(12);
+      openMsgMenu(m, el);
     };
     const lifted = (e) => {
       clearTimeout(t);
-      if (!fired) return;
+      if (!fired) {
+        // a quick second tap on the same message = ❤️
+        const now = Date.now();
+        if (e && e.type !== "touchcancel" && now - lastTap < 320) { lastTap = 0; react(m, "❤️", true); if (e.cancelable) e.preventDefault(); }
+        else lastTap = now;
+        return;
+      }
       fired = false;
-      if (e && e.cancelable) e.preventDefault(); // no tap / click after a long press
-      $("#chatIn").focus({ preventScroll: true });
+      if (e && e.cancelable) e.preventDefault(); // the lift must not tap the menu under the finger
     };
     el.addEventListener("pointerdown", (e) => {
       fired = false;
@@ -2929,6 +2951,69 @@
     el.addEventListener("contextmenu", (e) => { e.preventDefault(); go(); });
     el.addEventListener("click", (e) => { if (el.classList.contains("held")) e.preventDefault(); });
   }
+  // ----- message menu: reactions, reply, copy, unsend -----
+  const REACTS = ["❤️", "😂", "😮", "😢", "😍", "👍"];
+  let mmFor = null;
+  const myReaction = (m) => reactions.find((r) => r.target === m.id && r.by === myUid());
+  // one reaction per person per message; the same emoji again removes it
+  // (onlyAdd: double-tap ❤️ never removes)
+  async function react(m, emoji, onlyAdd) {
+    const mine = myReaction(m);
+    try {
+      if (mine && mine.emoji === emoji) { if (!onlyAdd) await cloud.deleteMessage(mine.id); return; }
+      if (mine) await cloud.deleteMessage(mine.id);
+      await cloud.sendMessage({ kind: "react", target: m.id, emoji, text: emoji, person: iAm });
+    } catch (e) {
+      console.error(e);
+      toast("Couldn't react. Check your internet 📶");
+    }
+  }
+  function openMsgMenu(m, el) {
+    mmFor = m;
+    const mine = m.by === myUid();
+    const cur = myReaction(m);
+    $("#mmReact").innerHTML = REACTS.map((e) => `<button data-r="${e}" class="${cur && cur.emoji === e ? "on" : ""}">${e}</button>`).join("");
+    $$("#mmReact [data-r]").forEach((b) => (b.onclick = () => { closeMsgMenu(); react(m, b.dataset.r); }));
+    const bub = $("#mmBubble");
+    bub.className = "mm-bubble bubble" + (isEmojiOnly(m.text) ? " big" : "") + (mine ? " me" : " them");
+    bub.textContent = m.text;
+    $("#mmDelete").hidden = !mine;
+    const box = $("#mmBox");
+    box.classList.toggle("me", mine);
+    const menu = $("#msgMenu");
+    menu.hidden = false;
+    // keep the pressed message where it was, moved just enough for the menu to fit
+    const r = el.getBoundingClientRect(), bh = box.offsetHeight, rh = $("#mmReact").offsetHeight + 8;
+    const top = Math.min(Math.max(r.top - rh, 12 + (parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sat")) || 0)), window.innerHeight - bh - 16);
+    box.style.top = Math.max(12, top) + "px";
+  }
+  function closeMsgMenu() { $("#msgMenu").hidden = true; mmFor = null; }
+  $("#msgMenu").addEventListener("click", (e) => { if (e.target === $("#msgMenu")) closeMsgMenu(); });
+  $("#mmReply").onclick = () => {
+    const m = mmFor;
+    closeMsgMenu();
+    if (!m) return;
+    startReply(m);
+    $("#chatIn").focus({ preventScroll: true });
+  };
+  $("#mmCopy").onclick = async () => {
+    const m = mmFor;
+    closeMsgMenu();
+    try { await navigator.clipboard.writeText(m.text); toast("Copied 📋"); } catch { toast("Couldn't copy"); }
+  };
+  $("#mmDelete").onclick = async () => {
+    const m = mmFor;
+    closeMsgMenu();
+    if (!m || m.by !== myUid()) return;
+    if (!confirm("Unsend this message? It will be removed for both of you.")) return;
+    try {
+      await cloud.deleteMessage(m.id);
+      for (const r of reactions.filter((x) => x.target === m.id && x.by === myUid())) cloud.deleteMessage(r.id).catch(() => {});
+      if (replyTo && replyTo.id === m.id) cancelReply();
+      toast("Message unsent");
+    } catch (e) { console.error(e); toast("Couldn't unsend 😢"); }
+  };
+
   function jumpTo(id) {
     const row = $(`#chatList .msg[data-id="${id}"]`);
     if (!row) { toast("That message is too old to show here"); return; }

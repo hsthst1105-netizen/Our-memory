@@ -723,3 +723,23 @@ input { font: inherit; color: inherit; }
 .chat-replying > div { flex: 1; min-width: 0; }
 .chat-replying small { display: block; font-size: 12px; font-weight: 800; color: var(--pink-deep); }
 .chat-replying span { display: block; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* message menu */
+.mm { position: absolute; inset: 0; z-index: 5; background: rgba(40,30,35,.35); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade .15s; }
+.mm-box { position: absolute; left: 14px; right: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.mm-box.me { align-items: flex-end; }
+.mm-react { display: flex; gap: 2px; padding: 6px 8px; border-radius: 999px; background: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); animation: pop .2s ease; }
+.mm-react button { font-size: 28px; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; transition: transform .12s; }
+.mm-react button:active { transform: scale(1.3); }
+.mm-react button.on { background: var(--pink-soft); }
+.mm-bubble { max-width: 78%; box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+.mm-bubble.me { color: #fff; background: linear-gradient(135deg, var(--pink-deep), #c77dff); }
+.mm-bubble.them { background: #fff; color: var(--ink); }
+.mm-actions { min-width: 210px; border-radius: 16px; background: #fff; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.mm-actions button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 13px 16px; font-size: 15px; font-weight: 600; border-bottom: 1px solid #f1e6ea; }
+.mm-actions button:last-child { border-bottom: 0; }
+.mm-actions button[hidden] { display: none; }
+.mm-actions .danger { color: #e5484d; }
+.msg-react { margin-top: -8px; padding: 2px 7px; border-radius: 999px; font-size: 14px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.12); border: 1.5px solid #fff; z-index: 1; }
+.msg.me .msg-react { margin-right: 8px; }
+.msg.them .msg-react { margin-left: 8px; }
