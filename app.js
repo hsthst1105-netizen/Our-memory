@@ -2884,6 +2884,67 @@
     $("#chatIn").blur();
   }
   $("#chatBtn").onclick = () => { if (!needSpace()) openChat(); };
+
+  // Swipe between Home and Chat: right-to-left on Home slides the chat in,
+  // left-to-right in the chat slides it away. The chat follows the finger.
+  (() => {
+    const chat = $("#chat");
+    let on = false, decided = false, dir = null, sx = 0, sy = 0, dx = 0, t0 = 0;
+    const W = () => window.innerWidth;
+    const homeFree = () =>
+      $("#viewer").hidden && $("#storyViewer").hidden && $("#camera").hidden && $("#storyEditor").hidden &&
+      $("#iosHelp").hidden && $$(".modal").every((m) => m.hidden);
+    // places where a sideways move means something else
+    const skip = (el) => el.closest("input, textarea, select, button.bn, .opts, .vc, .mm, .se-items, [data-noswipe]");
+    document.addEventListener("touchstart", (e) => {
+      on = false;
+      if (e.touches.length !== 1 || skip(e.target)) return;
+      if (!chat.hidden) { if (!$("#msgMenu").hidden) return; dir = "close"; }
+      else if (homeFree()) dir = "open";
+      else return;
+      const t = e.touches[0];
+      sx = t.clientX; sy = t.clientY; dx = 0; t0 = Date.now();
+      on = true; decided = false;
+    }, { passive: true });
+    document.addEventListener("touchmove", (e) => {
+      if (!on) return;
+      const t = e.touches[0], ddx = t.clientX - sx, ddy = t.clientY - sy;
+      if (!decided) {
+        if (Math.abs(ddx) < 12 && Math.abs(ddy) < 12) return;
+        // mostly up/down: leave it to scrolling
+        if (Math.abs(ddx) < Math.abs(ddy) * 1.3 || (dir === "open" && ddx > 0) || (dir === "close" && ddx < 0)) { on = false; return; }
+        decided = true;
+        if (dir === "open") {
+          if (mode !== "cloud" || !iAm) { on = false; $("#chatBtn").click(); return; } // shows what's missing
+          chat.classList.add("drag");
+          chat.style.transform = "translateX(100%)";
+          openChat();
+        } else chat.classList.add("drag");
+      }
+      e.preventDefault();
+      dx = ddx;
+      const x = dir === "open" ? Math.max(0, W() + dx) : Math.max(0, dx);
+      chat.style.transform = `translateX(${x}px)`;
+    }, { passive: false });
+    const end = () => {
+      if (!on) return;
+      on = false;
+      if (!decided) return;
+      const v = dx / Math.max(1, Date.now() - t0); // px per ms: a quick flick counts too
+      const done = dir === "open" ? dx < -W() * 0.3 || v < -0.5 : dx > W() * 0.3 || v > 0.5;
+      chat.classList.remove("drag");
+      chat.classList.add("slide");
+      const showing = dir === "open" ? done : !done;
+      chat.style.transform = showing ? "translateX(0)" : "translateX(100%)";
+      setTimeout(() => {
+        chat.classList.remove("slide");
+        if (!showing) closeChat();
+        chat.style.transform = "";
+      }, 230);
+    };
+    document.addEventListener("touchend", end);
+    document.addEventListener("touchcancel", end);
+  })();
   $("#homeBtn").onclick = () => {
     if (!$("#chat").hidden) closeChat();
     $$(".modal").forEach((m) => (m.hidden = true));

@@ -749,3 +749,7 @@ input { font: inherit; color: inherit; }
 .cam.recording .cam-shutter { transform: none; }
 .cam.video.recording .cam-shutter span { width: 30px; height: 30px; border-radius: 8px; border: 0; background: #e5484d; }
 .cam.recording .cam-modes, .cam.recording .cam-gal, .cam.recording #camFlip { opacity: .3; pointer-events: none; }
+
+/* chat slides with the finger */
+.chat.drag { animation: none; transition: none; }
+.chat.slide { animation: none; transition: transform .22s ease-out; }
