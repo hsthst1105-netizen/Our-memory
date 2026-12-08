@@ -1186,7 +1186,7 @@
   const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
 
   // iPhone/iPad: there is no install button, so walk the person through it in the app itself.
-  const APP_URL = "https://our-memory-933e6.web.app/";
+  const APP_URL = "https://hsthst1105-netizen.github.io/Our-memory/";
   function iosInstallHelp(force) {
     const ua = navigator.userAgent;
     const ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
