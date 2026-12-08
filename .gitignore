@@ -1,2 +1,3 @@
 media/*
 !media/README.md
+dist/

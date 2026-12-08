@@ -1,6 +1,6 @@
 # Our Memory 💗
 
-**App:** https://hsthst1105-netizen.github.io/Our-memory/  
+**App:** https://our-memory-933e6.web.app/  
 Open it on your phone → Settings ⚙️ → *Add to home screen*.
 Share photos with your partner: tap **Share** (top right), sign in, and join the same space (see below).
 
@@ -29,7 +29,7 @@ Both phones see the same photos, decorations, names and D-day, live.
 3. **Firestore Database** → Create database → production mode → **Rules** tab → paste `firestore.rules` → Publish.
 4. **Storage** → Get started (needs the Blaze plan; small couple use stays inside the free quota) → **Rules** tab → paste `storage.rules` → Publish.
 5. Project settings ⚙️ → *Your apps* → Web `</>` → register → copy the `firebaseConfig` values into `firebase-config.js`.
-6. **Authentication → Settings → Authorized domains** → add `hsthst1105-netizen.github.io`.
+6. Hosting: every push is published to Firebase Hosting by `.github/workflows/deploy.yml` (needs the `FIREBASE_SERVICE_ACCOUNT` secret). `our-memory-933e6.web.app` is an authorized sign-in domain by default.
 
 In the app tap **Share** (top right) → create an account → **Create our space** → send the code.
 Your partner creates their own account and taps **Join** with the code. A space holds at most two people.

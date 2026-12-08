@@ -1,0 +1,25 @@
+# Publishes the app to Firebase Hosting (https://our-memory-933e6.web.app) on every push.
+name: Deploy to Firebase Hosting
+
+on:
+  push:
+    branches: [claude/couple-photo-app-mew7p6]
+  workflow_dispatch:
+
+concurrency:
+  group: firebase-hosting
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect the app files (only these are published)
+        run: bash scripts/build.sh
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: our-memory-933e6
+          channelId: live
