@@ -1753,6 +1753,8 @@
     c.width = v.videoWidth;
     c.height = v.videoHeight;
     const x = c.getContext("2d");
+    // selfies are kept mirrored, the way they looked on the screen while shooting
+    if (CAM.facing === "user") { x.translate(c.width, 0); x.scale(-1, 1); }
     x.drawImage(v, 0, 0);
     const fl = $("#camFlash");
     fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go");
@@ -1839,6 +1841,7 @@
       const c = document.createElement("canvas");
       c.width = W; c.height = H;
       const x = c.getContext("2d");
+      if (CAM.facing === "user") { x.translate(W, 0); x.scale(-1, 1); } // selfie: as seen on screen
       x.drawImage(v, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k);
       frames.push(c);
       $("#camShutter").style.setProperty("--p", ((i + 1) / N) * 100 + "%");
