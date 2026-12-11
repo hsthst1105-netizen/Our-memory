@@ -266,7 +266,7 @@
         <button class="mini ghost" id="installBtn">Add to home screen</button>
         <p class="note" id="installNote" hidden></p>
       </div>
-      <p class="note version">App version 2026.12.09-46</p>
+      <p class="note version">App version 2026.12.11-47</p>
       <div class="card-actions">
         <button class="mini ghost" data-close>Cancel</button>
         <button class="mini primary" id="settingsSave">Save</button>
@@ -335,13 +335,17 @@
   <div class="modal sheet-modal" id="avatarPicker" hidden>
     <div class="card add-card">
       <h2 id="avatarTitle">Profile photo</h2>
+      <div class="av-current">
+        <span class="pp-img av-prev" id="avPrev"></span>
+        <button class="mini ghost" id="avRotate">⟳ Rotate 90°</button>
+      </div>
       <div class="av-actions">
         <button class="mini primary" id="avatarNew">📷 New photo</button>
         <button class="mini ghost" id="avatarAuto">✨ Automatic</button>
       </div>
       <p class="note">Or pick one of your memories:</p>
       <div class="av-grid" id="avatarGrid"></div>
-      <button class="mini ghost cancel-wide" data-close>Cancel</button>
+      <button class="mini primary cancel-wide" data-close>Done</button>
     </div>
   </div>
 

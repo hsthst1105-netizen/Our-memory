@@ -43,6 +43,7 @@
     studioName: { emma: "Emma's Studio", hong: "Hong's Studio", together: "Together" },
     personName: { emma: "Emma", hong: "Hong" },
     avatar: { emma: null, hong: null },
+    avatarRot: { emma: 0, hong: 0 }, // extra turn for the profile circle only
     startDate: "",
     theme: "pink",
   };
@@ -57,6 +58,7 @@
         studioName: { ...DEFAULT_SETTINGS.studioName, ...(s.studioName || {}) },
         personName: { ...DEFAULT_SETTINGS.personName, ...(s.personName || {}) },
         avatar: { ...DEFAULT_SETTINGS.avatar, ...(s.avatar || {}) },
+        avatarRot: { ...DEFAULT_SETTINGS.avatarRot, ...(s.avatarRot || {}) },
       };
     } catch {
       return structuredClone(DEFAULT_SETTINGS);
@@ -138,6 +140,8 @@
     el.classList.toggle("side", r === 90 || r === 270);
   }
   const sortItems = () => items.sort((a, b) => b.createdAt - a.createdAt);
+  // how far a profile circle is turned: the photo's own turn + the circle's extra turn
+  const avatarTurn = (s, pick) => ((rotOf(pick) + ((settings.avatarRot && settings.avatarRot[s]) || 0)) % 360 + 360) % 360;
 
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
   // Make a ~640px JPEG preview from a photo, or from a frame of a video.
@@ -233,7 +237,7 @@
         items.find((i) => i.studio === s && i.type === "image");
       if (pick && pick.type === "image") {
         av.style.backgroundImage = `url("${thumbFor(pick) || urlFor(pick)}")`;
-        av.style.rotate = rotOf(pick) ? rotOf(pick) + "deg" : "";
+        av.style.rotate = avatarTurn(s, pick) ? avatarTurn(s, pick) + "deg" : "";
         av.textContent = "";
       } else {
         av.style.backgroundImage = "";
@@ -575,18 +579,27 @@
 
   // ---------- profile photo ----------
   let avatarFor = "emma";
-  function setAvatar(s, id) {
+  function setAvatar(s, id, close) {
     settings.avatar[s] = id;
+    settings.avatarRot = { ...(settings.avatarRot || {}), [s]: 0 }; // a new photo starts upright
     saveSettings();
     renderHeader();
     paintProfileChoices();
-    $("#avatarPicker").hidden = true;
+    if (close) $("#avatarPicker").hidden = true;
+    else paintAvatarPicker();
     toast(id ? "Profile photo changed 💗" : "Using the newest photo ✨");
     act("avatar", `changed ${settings.personName[s]}'s profile photo`);
   }
   function openAvatarPicker(s) {
     avatarFor = s;
     $("#avatarTitle").textContent = `${settings.personName[s]}'s profile photo`;
+    paintAvatarPicker();
+    $("#avatarPicker").hidden = false;
+  }
+  function paintAvatarPicker() {
+    const s = avatarFor;
+    paintCircle($("#avPrev"), s);
+    $("#avRotate").disabled = !profilePick(s);
     const grid = $("#avatarGrid");
     grid.innerHTML = "";
     const imgs = items.filter((i) => i.type === "image" && !i.pending);
@@ -604,8 +617,19 @@
       grid.appendChild(b);
     }
     if (!list.length) grid.innerHTML = '<p class="note">No photos yet. Tap <b>New photo</b> 📷</p>';
-    $("#avatarPicker").hidden = false;
   }
+  let rotSaveT = 0;
+  $("#avRotate").onclick = () => {
+    const s = avatarFor;
+    if (!profilePick(s)) return;
+    settings.avatarRot = { ...(settings.avatarRot || {}) };
+    settings.avatarRot[s] = (((settings.avatarRot[s] || 0) + 90) % 360);
+    paintCircle($("#avPrev"), s);
+    renderHeader();
+    paintProfileChoices();
+    clearTimeout(rotSaveT);
+    rotSaveT = setTimeout(saveSettings, 500); // several quick taps = one save
+  };
   $("#avatarAuto").onclick = () => setAvatar(avatarFor, null);
   $("#avatarNew").onclick = () => $("#avatarInput").click();
   $("#avatarInput").onchange = async (e) => {
@@ -615,7 +639,7 @@
     const s = avatarFor;
     $("#avatarPicker").hidden = true;
     const ids = await addTo([f], s);
-    if (ids && ids[0]) setAvatar(s, ids[0]);
+    if (ids && ids[0]) { setAvatar(s, ids[0]); $("#avatarPicker").hidden = false; }
   };
   $$(".chip").forEach((c) =>
     (c.onclick = () => {
@@ -1298,6 +1322,7 @@
             studioName: { ...DEFAULT_SETTINGS.studioName, ...(s.studioName || {}) },
             personName: { ...DEFAULT_SETTINGS.personName, ...(s.personName || {}) },
             avatar: { ...DEFAULT_SETTINGS.avatar, ...(s.avatar || {}) },
+            avatarRot: { ...DEFAULT_SETTINGS.avatarRot, ...(s.avatarRot || {}) },
           };
           try { localStorage.setItem("om_settings", JSON.stringify(settings)); } catch {}
           if ($("#settings").hidden) applyTheme();
@@ -1595,7 +1620,7 @@
     const pick = profilePick(s);
     if (pick && pick.type === "image") {
       el.style.backgroundImage = `url("${thumbFor(pick) || urlFor(pick)}")`;
-      el.style.rotate = rotOf(pick) ? rotOf(pick) + "deg" : "";
+      el.style.rotate = avatarTurn(s, pick) ? avatarTurn(s, pick) + "deg" : "";
       el.textContent = "";
     } else {
       el.style.backgroundImage = "";

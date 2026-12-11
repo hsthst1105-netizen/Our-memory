@@ -753,3 +753,8 @@ input { font: inherit; color: inherit; }
 /* chat slides with the finger */
 .chat.drag { animation: none; transition: none; }
 .chat.slide { animation: none; transition: transform .22s ease-out; }
+
+/* profile photo: preview + rotate */
+.av-current { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; }
+.av-prev { width: 88px; height: 88px; font-size: 38px; flex: none; transition: rotate .25s ease; }
+.av-current .mini:disabled { opacity: .4; }

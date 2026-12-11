@@ -121,6 +121,7 @@ const plainSettings = (s) => ({
   studioName: { ...s.studioName },
   personName: { ...s.personName },
   avatar: { ...s.avatar },
+  avatarRot: { ...(s.avatarRot || {}) },
   startDate: s.startDate || "",
   theme: s.theme || "pink",
 });
