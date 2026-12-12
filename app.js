@@ -155,52 +155,69 @@
     for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
     return sum / 256;
   };
-  async function videoFrame(blob, max) {
+  // src: a video file, or a web address of one (read straight from the cloud, only the parts needed)
+  async function videoFrame(src, max) {
     const v = document.createElement("video");
-    const u = URL.createObjectURL(blob);
+    const isUrl = typeof src === "string";
+    const u = isUrl ? src : URL.createObjectURL(src);
+    if (isUrl) v.crossOrigin = "anonymous";
     v.muted = true; v.defaultMuted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
     v.preload = "auto";
     // some phones only decode frames for a video that is on the page
     v.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
     document.body.appendChild(v);
     v.src = u;
+    const nextFrame = () => v.requestVideoFrameCallback
+      ? withTimeout(new Promise((res) => v.requestVideoFrameCallback(res)), 500).catch(() => {})
+      : new Promise((r) => setTimeout(r, 150));
     try {
-      await withTimeout(new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; if (v.readyState >= 2) res(); }), 12000);
-      // iPhone draws black from a video that has never played: play a moment, then stop
-      try { await withTimeout(v.play(), 3000); } catch {}
-      v.pause();
+      await withTimeout(new Promise((res, rej) => { v.onloadeddata = res; v.onerror = () => rej(new Error("video can't be read")); if (v.readyState >= 2) res(); }), 20000);
       const w = v.videoWidth, h = v.videoHeight;
       if (!w || !h) return null;
       const k = Math.min(1, max / Math.max(w, h));
       const c = document.createElement("canvas");
       c.width = Math.round(w * k); c.height = Math.round(h * k);
       const g = c.getContext("2d");
-      const d = isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
-      const times = [...new Set([0.5, 1.5, d * 0.25, d * 0.5, d * 0.75].map((t) => Math.max(0, Math.min(d - 0.05, t))).map((t) => Math.round(t * 100) / 100))];
       let best = null, bestB = -1;
-      for (const t of times) {
-        try {
-          if (Math.abs(v.currentTime - t) > 0.04) {
-            v.currentTime = t;
-            await withTimeout(new Promise((res) => (v.onseeked = res)), 6000);
-          }
-          // wait until the new frame is actually painted
-          if (v.requestVideoFrameCallback) await withTimeout(new Promise((res) => v.requestVideoFrameCallback(res)), 400).catch(() => {});
-          else await new Promise((r) => setTimeout(r, 120));
-        } catch { continue; }
+      const grab = async () => {
         g.drawImage(v, 0, 0, c.width, c.height);
-        const b = brightness(c);
-        if (b > bestB) { bestB = b; best = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8)); }
-        if (b > 28) break;
+        const b = brightness(c); // throws if the cloud didn't allow reading the picture
+        if (b > bestB + 1) { bestB = b; best = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8)); }
+        return b > 28;
+      };
+      // 1) play it for a moment and catch a bright frame while it plays (the most reliable on iPhone)
+      let played = false;
+      try { await withTimeout(v.play(), 4000); played = true; } catch {}
+      if (played) {
+        const until = Date.now() + 3500;
+        while (Date.now() < until && !v.ended) { await nextFrame(); if (v.currentTime > 0.15 && await grab()) break; }
+        v.pause();
       }
-      return best;
+      // 2) jump to a few moments through the video
+      if (bestB <= 28) {
+        const d = isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
+        const times = [...new Set([0.5, 1.5, d * 0.25, d * 0.5, d * 0.75].map((t) => Math.max(0, Math.min(d - 0.05, t))).map((t) => Math.round(t * 100) / 100))];
+        for (const t of times) {
+          try {
+            if (Math.abs(v.currentTime - t) > 0.04) {
+              v.currentTime = t;
+              await withTimeout(new Promise((res) => (v.onseeked = res)), 8000);
+            }
+            await nextFrame();
+          } catch { continue; }
+          if (await grab()) break;
+        }
+      }
+      // a frame that is still pure black means the phone couldn't draw this video: try again another time
+      return bestB < 6 ? null : best;
     } finally {
-      URL.revokeObjectURL(u); v.removeAttribute("src"); v.load(); v.remove();
+      if (!isUrl) URL.revokeObjectURL(u);
+      v.removeAttribute("src"); v.load(); v.remove();
     }
   }
-  async function makeThumb(blob, max = 640) {
+  async function makeThumb(blob, max = 640, isVideo = false) {
     try {
-      if ((blob.type || "").startsWith("video")) return await videoFrame(blob, max);
+      if (isVideo || (blob.type || "").startsWith("video")) return await videoFrame(blob, max);
       const src = await createImageBitmap(blob);
       try {
         const w = src.width, h = src.height;
@@ -1488,6 +1505,10 @@
 
   // Give older memories a preview, one at a time in the background.
   const thumbTried = new Set();
+  // videos this phone couldn't make a preview for, so we don't download them again and again
+  let thumbFails = {};
+  try { thumbFails = JSON.parse(localStorage.getItem("om_thumbFails") || "{}") || {}; } catch {}
+  const saveThumbFails = () => { try { localStorage.setItem("om_thumbFails", JSON.stringify(thumbFails)); } catch {} };
   let thumbRunning = false;
   async function backfillThumbs() {
     if (thumbRunning) return;
@@ -1495,15 +1516,20 @@
     try {
       for (;;) {
         const stale = (i) => i.type === "video" && (i.thumbV || 0) < THUMB_V;
-        const it = items.find((i) => !i.pending && !thumbTried.has(i.id) && (mode === "cloud" ? !i.thumbUrl || stale(i) : (!i.thumbBlob || stale(i)) && i.blob));
+        const it = items.find((i) => !i.pending && !thumbTried.has(i.id) && (thumbFails[i.id] || 0) < 3 && (mode === "cloud" ? !i.thumbUrl || stale(i) : (!i.thumbBlob || stale(i)) && i.blob));
         if (!it) break;
         thumbTried.add(it.id);
+        const isVideo = it.type === "video";
         let src = it.blob || blobCache.get(it.id);
         if (!src) { try { const l = await idb.get(it.id); src = l && l.blob; } catch {} }
-        if (!src && mode === "cloud") { try { src = await cloud.fetchBlob(it); } catch { src = null; } }
-        if (!src) continue;
-        const t = await makeThumb(src);
-        if (!t) continue;
+        let t = null;
+        if (src) t = await makeThumb(src, 640, isVideo);
+        else if (mode === "cloud") {
+          if (isVideo && it.url) t = await makeThumb(it.url, 640, true);
+          if (!t) { try { src = await cloud.fetchBlob(it); } catch (e) { console.warn("preview: can't read the file", e); src = null; } }
+          if (!t && src) t = await makeThumb(src, 640, isVideo);
+        }
+        if (!t) { thumbFails[it.id] = (thumbFails[it.id] || 0) + 1; saveThumbFails(); continue; }
         try {
           if (mode === "cloud") {
             const old = it.thumbPath;
