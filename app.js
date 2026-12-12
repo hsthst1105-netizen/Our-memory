@@ -145,36 +145,76 @@
 
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
   // Make a ~640px JPEG preview from a photo, or from a frame of a video.
-  async function makeThumb(blob, max = 640) {
-    let cleanup = () => {};
+  // Videos often start black (fade-in, or the phone hasn't drawn a frame yet), so we try a few
+  // moments and keep the first one that isn't dark.
+  const THUMB_V = 2;
+  const brightness = (c) => {
+    const k = document.createElement("canvas"); k.width = 16; k.height = 16;
+    const g = k.getContext("2d", { willReadFrequently: true }); g.drawImage(c, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data; let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+    return sum / 256;
+  };
+  async function videoFrame(blob, max) {
+    const v = document.createElement("video");
+    const u = URL.createObjectURL(blob);
+    v.muted = true; v.defaultMuted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.setAttribute("muted", "");
+    v.preload = "auto";
+    // some phones only decode frames for a video that is on the page
+    v.style.cssText = "position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none";
+    document.body.appendChild(v);
+    v.src = u;
     try {
-      let src, w, h;
-      if ((blob.type || "").startsWith("video")) {
-        const v = document.createElement("video");
-        const u = URL.createObjectURL(blob);
-        v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = u;
-        cleanup = () => { URL.revokeObjectURL(u); v.removeAttribute("src"); v.load(); };
-        await withTimeout(new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; }), 10000);
-        const t = Math.min(0.5, (v.duration || 1) / 2);
-        if (t > 0.05) { v.currentTime = t; await withTimeout(new Promise((res) => (v.onseeked = res)), 6000); }
-        src = v; w = v.videoWidth; h = v.videoHeight;
-      } else {
-        src = await createImageBitmap(blob);
-        w = src.width; h = src.height;
-        cleanup = () => src.close();
-      }
+      await withTimeout(new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; if (v.readyState >= 2) res(); }), 12000);
+      // iPhone draws black from a video that has never played: play a moment, then stop
+      try { await withTimeout(v.play(), 3000); } catch {}
+      v.pause();
+      const w = v.videoWidth, h = v.videoHeight;
       if (!w || !h) return null;
       const k = Math.min(1, max / Math.max(w, h));
       const c = document.createElement("canvas");
-      c.width = Math.round(w * k);
-      c.height = Math.round(h * k);
-      c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
-      return await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const g = c.getContext("2d");
+      const d = isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
+      const times = [...new Set([0.5, 1.5, d * 0.25, d * 0.5, d * 0.75].map((t) => Math.max(0, Math.min(d - 0.05, t))).map((t) => Math.round(t * 100) / 100))];
+      let best = null, bestB = -1;
+      for (const t of times) {
+        try {
+          if (Math.abs(v.currentTime - t) > 0.04) {
+            v.currentTime = t;
+            await withTimeout(new Promise((res) => (v.onseeked = res)), 6000);
+          }
+          // wait until the new frame is actually painted
+          if (v.requestVideoFrameCallback) await withTimeout(new Promise((res) => v.requestVideoFrameCallback(res)), 400).catch(() => {});
+          else await new Promise((r) => setTimeout(r, 120));
+        } catch { continue; }
+        g.drawImage(v, 0, 0, c.width, c.height);
+        const b = brightness(c);
+        if (b > bestB) { bestB = b; best = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8)); }
+        if (b > 28) break;
+      }
+      return best;
+    } finally {
+      URL.revokeObjectURL(u); v.removeAttribute("src"); v.load(); v.remove();
+    }
+  }
+  async function makeThumb(blob, max = 640) {
+    try {
+      if ((blob.type || "").startsWith("video")) return await videoFrame(blob, max);
+      const src = await createImageBitmap(blob);
+      try {
+        const w = src.width, h = src.height;
+        if (!w || !h) return null;
+        const k = Math.min(1, max / Math.max(w, h));
+        const c = document.createElement("canvas");
+        c.width = Math.round(w * k);
+        c.height = Math.round(h * k);
+        c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+        return await new Promise((r) => c.toBlob(r, "image/jpeg", 0.8));
+      } finally { src.close(); }
     } catch (e) {
       console.warn("no preview", e);
       return null;
-    } finally {
-      cleanup();
     }
   }
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -549,7 +589,7 @@
       const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
       const it = newItem(studio, f, { createdAt: when + ids.length / 1000, hash });
       const t = await makeThumb(f);
-      if (t) it.thumbBlob = t;
+      if (t) { it.thumbBlob = t; it.thumbV = THUMB_V; }
       try { await idb.put(it); items.push(it); ids.push(it.id); }
       catch (err) { console.error(err); toast("Not enough storage space 😢"); break; }
     }
@@ -1454,7 +1494,8 @@
     thumbRunning = true;
     try {
       for (;;) {
-        const it = items.find((i) => !i.pending && !thumbTried.has(i.id) && (mode === "cloud" ? !i.thumbUrl : !i.thumbBlob && i.blob));
+        const stale = (i) => i.type === "video" && (i.thumbV || 0) < THUMB_V;
+        const it = items.find((i) => !i.pending && !thumbTried.has(i.id) && (mode === "cloud" ? !i.thumbUrl || stale(i) : (!i.thumbBlob || stale(i)) && i.blob));
         if (!it) break;
         thumbTried.add(it.id);
         let src = it.blob || blobCache.get(it.id);
@@ -1465,10 +1506,12 @@
         if (!t) continue;
         try {
           if (mode === "cloud") {
+            const old = it.thumbPath;
             const meta = await cloud.uploadThumb(it.id, t);
             await cloud.setThumb(it.id, meta);
+            if (old && old !== meta.thumbPath) cloud.removeFile(old).catch(() => {});
           } else {
-            it.thumbBlob = t;
+            it.thumbBlob = t; it.thumbV = THUMB_V;
             await idb.put(it);
             renderGrid();
             renderHeader();

@@ -146,7 +146,7 @@ export function watch({ onItems, onSpace, onError }) {
   return () => { u1(); u2(); };
 }
 
-const META = ["studio", "type", "mime", "size", "createdAt", "caption", "frame", "filter", "stickers", "fav", "path", "url", "by", "thumbUrl", "thumbPath", "rot", "kind", "person", "keepFile", "hash"];
+const META = ["studio", "type", "mime", "size", "createdAt", "caption", "frame", "filter", "stickers", "fav", "path", "url", "by", "thumbUrl", "thumbPath", "thumbV", "rot", "kind", "person", "keepFile", "hash"];
 function metaOf(it) {
   const m = {};
   for (const k of META) if (it[k] !== undefined) m[k] = it[k];
@@ -160,15 +160,16 @@ export function itemExists(id) {
 
 // Small preview picture shown in the grid (the original is only loaded when opened).
 export async function uploadThumb(id, thumb) {
-  const thumbPath = `spaces/${spaceId}/media/${id}_t`;
+  // new name each time so phones never keep showing an old cached preview
+  const thumbPath = `spaces/${spaceId}/media/${id}_t${Date.now().toString(36)}`;
   const r = S.ref(st, thumbPath);
   await S.uploadBytes(r, thumb, { contentType: "image/jpeg", cacheControl: "public,max-age=31536000" });
-  return { thumbPath, thumbUrl: await S.getDownloadURL(r) };
+  return { thumbPath, thumbUrl: await S.getDownloadURL(r), thumbV: 2 };
 }
 
 // Add a preview to a memory that was uploaded before previews existed.
 export const setThumb = (id, t) =>
-  F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { thumbUrl: t.thumbUrl, thumbPath: t.thumbPath });
+  F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { thumbUrl: t.thumbUrl, thumbPath: t.thumbPath, thumbV: t.thumbV || 1 });
 
 // Upload the media file, then publish the item so it appears for both of us.
 export async function upload(it, blob, onProgress, thumb) {
@@ -244,3 +245,6 @@ export const deleteActivity = (id) => F.deleteDoc(F.doc(db, "spaces", spaceId, "
 // Remember that I watched a story (lets the poster see "Seen").
 export const markSeen = (id) =>
   F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { seenBy: F.arrayUnion(user.uid) });
+
+// Remove one stored file (e.g. an old preview that was replaced).
+export const removeFile = (path) => S.deleteObject(S.ref(st, path));
