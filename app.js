@@ -783,6 +783,7 @@
     if (it.type === "video") setupVideoControls(m);
     $("#viewerDate").textContent = fmtDate(it.createdAt);
     $("#captionIn").value = it.caption;
+    $("#captionIn").style.height = "";
     $("#downloadBtn").textContent = it.type === "video" ? "⬇ Original" : "⬇ Save";
     $("#avatarBtn").hidden = it.type !== "image";
     $("#moveBtn").textContent = "↔ Move";
@@ -971,7 +972,8 @@
   $("#stickerSize").oninput = (e) => { if (selSticker >= 0) { editing.stickers[selSticker].s = e.target.value / 100; paintEditor(); } };
   $("#stickerRot").oninput = (e) => { if (selSticker >= 0) { editing.stickers[selSticker].r = +e.target.value; paintEditor(); } };
   $("#stickerDel").onclick = () => { if (selSticker >= 0) { editing.stickers.splice(selSticker, 1); selSticker = -1; paintEditor(); } };
-  $("#captionIn").oninput = (e) => { editing.caption = e.target.value; paintEditor(); };
+  const growNote = () => { const t = $("#captionIn"); if (!t.offsetParent) return; t.style.height = "auto"; t.style.height = Math.min(window.innerHeight * 0.3, t.scrollHeight) + "px"; };
+  $("#captionIn").oninput = (e) => { editing.caption = e.target.value; growNote(); paintEditor(); };
   window.addEventListener("resize", () => { if (!isFull()) paintEditor(); });
   $("#mediaBox").addEventListener("load", () => paintEditor(), true);
   $("#mediaBox").addEventListener("loadedmetadata", () => paintEditor(), true);
@@ -980,6 +982,7 @@
     (t.onclick = () => {
       $$(".ed-tab").forEach((x) => x.classList.toggle("active", x === t));
       $$(".pane").forEach((p) => (p.hidden = p.dataset.pane !== t.dataset.pane));
+      if (t.dataset.pane === "text") growNote();
     })
   );
 
@@ -1145,6 +1148,24 @@
     const pink = cs.getPropertyValue("--pink").trim(), pinkDeep = cs.getPropertyValue("--pink-deep").trim(), pinkSoft = cs.getPropertyValue("--pink-soft").trim();
     const capSize = 6 * u;
     const hasCap = !!it.caption.trim();
+    // wrap the note to the picture's width (also keeps the note's own line breaks)
+    const capLines = [];
+    if (hasCap) {
+      const m = document.createElement("canvas").getContext("2d");
+      m.font = `700 ${6 * u}px "Gaegu", cursive`;
+      for (const para of it.caption.trim().split("\n")) {
+        let line = "";
+        for (const ch of [...para]) {
+          if (line && m.measureText(line + ch).width > W * 0.9) {
+            const cut = line.lastIndexOf(" ");
+            if (cut > 0 && ch !== " ") { capLines.push(line.slice(0, cut)); line = line.slice(cut + 1) + ch; }
+            else { capLines.push(line); line = ch === " " ? "" : ch; }
+          } else line += ch;
+        }
+        capLines.push(line);
+      }
+    }
+    const capExtra = Math.max(0, capLines.length - 1) * 6 * u * 1.25;
     let pad = { t: 0, r: 0, b: 0, l: 0 }, bg = null, capColor = "#4a3b40", radius = 0;
     switch (it.frame) {
       case "polaroid": pad = { t: 4 * u, r: 4 * u, l: 4 * u, b: hasCap ? 14 * u : 10 * u }; bg = "#fff"; break;
@@ -1153,6 +1174,7 @@
       case "round": pad = { t: 3 * u, r: 3 * u, l: 3 * u, b: hasCap ? 13 * u : 3 * u }; bg = "#fff8f3"; radius = 8 * u; break;
       default: pad = { t: 0, r: 0, l: 0, b: hasCap ? 11 * u : 0 }; bg = hasCap ? "#fff8f3" : null;
     }
+    if (hasCap) pad.b += capExtra;
     const c = document.createElement("canvas");
     c.width = Math.round(W + pad.l + pad.r);
     c.height = Math.round(H + pad.t + pad.b);
@@ -1193,7 +1215,8 @@
     if (hasCap) {
       x.font = `700 ${capSize}px "Gaegu", cursive`;
       x.fillStyle = capColor; x.textAlign = "center"; x.textBaseline = "middle";
-      x.fillText(it.caption, c.width / 2, pad.t + H + (pad.b - (it.frame === "film" ? 8 * u : 0)) / 2 + (it.frame === "film" ? 0 : 0));
+      const lh = capSize * 1.25, mid = pad.t + H + (pad.b - (it.frame === "film" ? 8 * u : 0)) / 2;
+      capLines.forEach((l, i) => x.fillText(l, c.width / 2, mid + (i - (capLines.length - 1) / 2) * lh));
     }
     return new Promise((res) => c.toBlob(res, "image/jpeg", 0.92));
   }
@@ -1299,6 +1322,7 @@
         setOffline(fromCache);
         stories = all.filter(isStory);
         refreshOpenStory();
+        refreshMsgs();
         const list = all.filter((i) => !isStory(i));
         const ids = new Set(list.map((m) => m.id));
         for (const id of ids) pending.delete(id);
@@ -1689,7 +1713,7 @@
       ring.classList.toggle("mine", !iAm || iAm === s);
     }
   }
-  setInterval(() => { renderRings(); cleanupStories(); }, 60000);
+  setInterval(() => { renderRings(); cleanupStories(); refreshMsgs(); }, 60000);
 
   function tapCircle(s) {
     if (liveStories(s).length) return openStories(s);
@@ -2065,7 +2089,7 @@
       await cloud.addReply(x.id, text);
       cloud.sendMessage({
         text, person: iAm || PEOPLE.find((p) => p !== x.person),
-        story: { id: x.id, person: x.person, type: x.type, thumb: x.thumbUrl || (x.type === "image" ? x.url : "") || "" },
+        story: { id: x.id, person: x.person, type: x.type, at: x.createdAt, thumb: x.thumbUrl || (x.type === "image" ? x.url : "") || "" },
       }).catch((e) => console.warn("chat copy failed", e));
       x.replies = [...(x.replies || []), { from: myUid(), text, at: Date.now() }];
       svNotice(text === "💗" ? `💗 Liked ${other}'s story` : `✓ Sent to ${other}`);
@@ -2666,7 +2690,7 @@
   });
 
   // ---------- notifications & chat ----------
-  let messages = [], reactions = [], activity = [], stopMsgs = null, stopAct = null, socialReady = false;
+  let allMsgs = [], messages = [], reactions = [], activity = [], stopMsgs = null, stopAct = null, socialReady = false;
   const otherPerson = () => (iAm ? PEOPLE.find((p) => p !== iAm) : null);
   const personOf = (x) => x.person || (x.by === myUid() ? iAm : otherPerson()) || "emma";
   const nameOf = (p) => (p ? settings.personName[p] : "Your partner");
@@ -2703,8 +2727,8 @@
     }, (e) => socialError(e));
     const seenMsg = new Set();
     stopMsgs = cloud.watchMessages((list) => {
-      messages = list.filter((m) => m.kind !== "react");
-      reactions = list.filter((m) => m.kind === "react");
+      allMsgs = list;
+      splitMsgs();
       for (const m of list) {
         if (seenMsg.has(m.id)) continue;
         seenMsg.add(m.id);
@@ -2723,7 +2747,7 @@
     if (stopAct) stopAct();
     if (stopMsgs) stopMsgs();
     stopAct = stopMsgs = null;
-    messages = []; activity = [];
+    allMsgs = []; messages = []; reactions = []; activity = [];
     $("#actBtn").classList.add("off");
     $("#chatBtn").classList.add("off");
   }
@@ -3052,6 +3076,46 @@
     el.addEventListener("contextmenu", (e) => { e.preventDefault(); go(); });
     el.addEventListener("click", (e) => { if (el.classList.contains("held")) e.preventDefault(); });
   }
+  // ----- replies to stories end with the story (24 hours) -----
+  // when a story reply should disappear; null = can't tell yet (stories not loaded)
+  function storyReplyEnd(m) {
+    if (!m.story) return Infinity;
+    if (m.story.at) return m.story.at + DAY;
+    if (!firstData.items) return null;
+    const s = stories.find((x) => x.id === m.story.id);
+    return s ? s.createdAt + DAY : 0; // story already gone
+  }
+  const storyReplyGone = (m) => { const end = storyReplyEnd(m); return end !== null && Date.now() >= end; };
+  function splitMsgs() {
+    const shown = allMsgs.filter((m) => m.kind !== "react" && !storyReplyGone(m));
+    const ids = new Set(shown.map((m) => m.id));
+    messages = shown;
+    reactions = allMsgs.filter((m) => m.kind === "react" && ids.has(m.target));
+    cleanupStoryReplies();
+  }
+  // each phone deletes what it sent: ended story replies and reactions to them
+  const cleaned = new Set();
+  function cleanupStoryReplies() {
+    if (mode !== "cloud" || !cloud) return;
+    const live = new Set(allMsgs.filter((m) => m.kind !== "react").map((m) => m.id));
+    for (const m of allMsgs) {
+      if (m.by !== myUid() || cleaned.has(m.id)) continue;
+      const gone = m.kind === "react" ? !live.has(m.target) || storyReplyGone(allMsgs.find((x) => x.id === m.target) || {}) : storyReplyGone(m);
+      if (!gone) continue;
+      cleaned.add(m.id);
+      cloud.deleteMessage(m.id).catch(() => cleaned.delete(m.id));
+    }
+  }
+  function refreshMsgs() {
+    if (!allMsgs.length) return;
+    const before = messages.length;
+    splitMsgs();
+    if (messages.length !== before) {
+      paintBadges();
+      if (!$("#chat").hidden) renderChat();
+    }
+  }
+
   // ----- message menu: reactions, reply, copy, unsend -----
   const REACTS = ["❤️", "😂", "😮", "😢", "😍", "👍"];
   let mmFor = null;
