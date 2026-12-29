@@ -48,9 +48,13 @@ export async function init(onChange) {
       const key = "om_space_" + u.uid;
       let known = null;
       try { known = localStorage.getItem(key); } catch {}
+      const shown = known;
+      if (shown) { spaceId = shown; onChange({ user: u, spaceId }); }
       for (let i = 0; i < 3; i++) {
         try {
           const snap = await F.getDoc(F.doc(db, "users", u.uid));
+          if (user !== u) return; // signed out or switched meanwhile
+          if (shown && spaceId !== shown) return; // joined or left a space meanwhile
           spaceId = snap.exists() ? snap.data().spaceId || null : null;
           known = undefined;
           break;
@@ -59,8 +63,9 @@ export async function init(onChange) {
           await new Promise((r) => setTimeout(r, 1500));
         }
       }
-      if (known !== undefined && known) spaceId = known; // offline: use the space we knew
+      if (user !== u || (shown && known !== undefined)) return; // offline: keep the space we knew
       try { if (spaceId) localStorage.setItem(key, spaceId); else if (known === undefined) localStorage.removeItem(key); } catch {}
+      if (shown && spaceId === shown) return; // already open
     }
     onChange({ user: u, spaceId });
   });
@@ -172,34 +177,40 @@ export const setThumb = (id, t) =>
   F.updateDoc(F.doc(db, "spaces", spaceId, "items", id), { thumbUrl: t.thumbUrl, thumbPath: t.thumbPath, thumbV: t.thumbV || 1 });
 
 // Upload the media file, then publish the item so it appears for both of us.
+// thumb may be a promise: the file starts uploading while the preview is still being made.
 export async function upload(it, blob, onProgress, thumb) {
-  let t = null;
-  if (thumb) t = await uploadThumb(it.id, thumb).catch((e) => { console.warn("thumb upload failed", e); return null; });
-  if (t) it = { ...it, ...t };
-  return uploadMain(it, blob, onProgress);
+  const preview = Promise.resolve(thumb)
+    .then((b) => (b ? uploadThumb(it.id, b) : null))
+    .catch((e) => { console.warn("thumb upload failed", e); return null; });
+  const file = await uploadFile(it, blob, onProgress);
+  // don't hold the memory back for a slow preview: it can be added later
+  const small = await Promise.race([preview, new Promise((r) => setTimeout(() => r(null), 8000))]);
+  const done = { ...it, ...(small || {}), ...file, mime: blob.type || it.mime, size: blob.size, by: user.uid };
+  await F.setDoc(F.doc(db, "spaces", spaceId, "items", it.id), { ...metaOf(done), updatedAt: F.serverTimestamp() });
+  return done;
 }
 
-function uploadMain(it, blob, onProgress) {
+const ONE_SHOT = 6 * 1024 * 1024;
+async function uploadFile(it, blob, onProgress) {
   const path = `spaces/${spaceId}/media/${it.id}`;
   const r = S.ref(st, path);
-  return new Promise((resolve, reject) => {
-    const task = S.uploadBytesResumable(r, blob, { contentType: blob.type || it.mime, cacheControl: "public,max-age=31536000" });
-    task.on(
-      "state_changed",
-      (s) => onProgress && onProgress(s.bytesTransferred / (s.totalBytes || 1)),
-      reject,
-      async () => {
-        try {
-          const url = await S.getDownloadURL(r);
-          const done = { ...it, path, url, mime: blob.type || it.mime, size: blob.size, by: user.uid };
-          await F.setDoc(F.doc(db, "spaces", spaceId, "items", it.id), { ...metaOf(done), updatedAt: F.serverTimestamp() });
-          resolve(done);
-        } catch (e) {
-          reject(e);
-        }
-      }
-    );
-  });
+  const meta = { contentType: blob.type || it.mime, cacheControl: "public,max-age=31536000" };
+  if (blob.size <= ONE_SHOT) {
+    // photos: one request instead of many small pieces, each waiting for the far-away server
+    if (onProgress) onProgress(0.4);
+    await S.uploadBytes(r, blob, meta);
+    if (onProgress) onProgress(1);
+  } else {
+    await new Promise((resolve, reject) => {
+      S.uploadBytesResumable(r, blob, meta).on(
+        "state_changed",
+        (s) => onProgress && onProgress(s.bytesTransferred / (s.totalBytes || 1)),
+        reject,
+        resolve
+      );
+    });
+  }
+  return { path, url: await S.getDownloadURL(r) };
 }
 
 export const saveItem = (it) =>

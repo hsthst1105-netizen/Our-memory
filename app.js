@@ -351,6 +351,16 @@
     like.setAttribute("aria-label", fav ? "Unlike" : "Like");
   }
 
+  // Videos without a preview only start loading when they come near the screen.
+  const nearObs = "IntersectionObserver" in window ? new IntersectionObserver((es) => {
+    for (const e of es) if (e.isIntersecting) { nearObs.unobserve(e.target); e.target.src = e.target.dataset.src; }
+  }, { rootMargin: "200px" }) : null;
+  function loadWhenNear(v, src) {
+    if (!nearObs) { v.src = src; return; }
+    v.dataset.src = src;
+    nearObs.observe(v);
+  }
+
   function makeTile(it) {
     const tile = document.createElement("button");
     tile.className = "tile" + (it.pending ? " pending" : "");
@@ -372,8 +382,8 @@
     } else if (it.type === "video") {
       m = document.createElement("video");
       m.onloadeddata = m.onerror = () => m.classList.add("ld");
-      m.src = urlFor(it) + "#t=0.5";
       m.muted = true; m.playsInline = true; m.preload = "metadata";
+      loadWhenNear(m, urlFor(it) + "#t=0.5");
       tile.addEventListener("mouseenter", () => m.play().catch(() => {}));
       tile.addEventListener("mouseleave", () => m.pause());
     } else {
@@ -1379,6 +1389,7 @@
         setOffline(fromCache);
         stories = all.filter(isStory);
         refreshOpenStory();
+        warmStories();
         refreshMsgs();
         const list = all.filter((i) => !isStory(i));
         const ids = new Set(list.map((m) => m.id));
@@ -1459,39 +1470,55 @@
     if (bar) bar.style.width = Math.round(p * 100) + "%";
   }
 
-  // Upload items one after another; each shows on both phones as soon as it's done.
+  // Upload a few items at a time; each shows on both phones as soon as it's done.
+  let uploadsRunning = 0;
   async function uploadQueue(list, label) {
-    const done = [];
-    let firstUp = null;
-    for (const [n, { item, blob }] of list.entries()) {
-      if (mode !== "cloud") break;
-      const p = { ...item, blob: undefined, thumbBlob: undefined, pending: true, progress: 0, mime: blob.type };
+    const doneBy = new Map();
+    let next = 0, finished = 0;
+    const tell = () => clProgress(`${label} ${Math.min(finished + 1, list.length)} / ${list.length}…`);
+    for (const e of list) {
+      const { item, blob } = e;
+      const p = (e.p = { ...item, blob: undefined, thumbBlob: undefined, pending: true, progress: 0, mime: blob.type });
       blobCache.set(item.id, blob);
       pending.set(item.id, p);
-      if (!items.some((i) => i.id === item.id)) { items.push(p); sortItems(); }
+      if (!items.some((i) => i.id === item.id)) items.push(p);
+    }
+    sortItems();
+    renderGrid();
+    tell();
+    toast(`${label} ${list.length} ${list.length === 1 ? "memory" : "memories"}…`);
+    const drop = (id) => {
+      pending.delete(id);
+      items = items.filter((i) => i.id !== id || !i.pending);
       renderGrid();
-      const status = `${label} ${n + 1} / ${list.length}…`;
-      clProgress(status);
-      toast(status);
+    };
+    const one = async ({ item, blob, p, raw }) => {
+      const slow = setTimeout(() => toast("Still saving… check your internet 📶 Keep the app open"), 30000);
       try {
-        const t = item.thumbBlob || (await makeThumb(blob));
-        const slow = setTimeout(() => toast("Still saving… check your internet 📶 Keep the app open"), 30000);
-        try {
-          const res = await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); }, t);
-        if (!firstUp) firstUp = res;
-        } finally { clearTimeout(slow); }
-        done.push(item.id);
+        if (raw) { blob = await shrink(blob); p.mime = blob.type; }
+        const t = item.thumbBlob || makeThumb(blob);
+        const res = await cloud.upload({ ...p, pending: undefined, progress: undefined }, blob, (f) => { p.progress = f; setTileProgress(item.id, f); }, t);
+        doneBy.set(item.id, res);
       } catch (e) {
         console.error(e);
-        pending.delete(item.id);
-        items = items.filter((i) => i.id !== item.id || !i.pending);
-        renderGrid();
+        drop(item.id);
         const code = (e && e.code) || "";
         toast(/unauthorized|permission/.test(code) ? "Upload refused: file over 200 MB or not a photo/video 😢"
           : /retry-limit|network|unavailable/.test(code) ? "Upload failed: no internet connection 📶"
           : "Upload failed 😢 " + (cloud.authMessage(e) || ""));
+      } finally { clearTimeout(slow); finished++; tell(); }
+    };
+    const worker = async () => {
+      while (next < list.length) {
+        const e = list[next++];
+        if (mode !== "cloud") { drop(e.item.id); continue; }
+        await one(e);
       }
-    }
+    };
+    uploadsRunning++;
+    try { await Promise.all([worker(), worker(), worker()]); } finally { uploadsRunning--; }
+    const done = list.map((e) => e.item.id).filter((id) => doneBy.has(id));
+    const firstUp = done.length ? doneBy.get(done[0]) : null;
     const ok = done.length;
     clProgress(ok ? `Uploaded ${ok} 💕` : "");
     if (ok) toast(`Shared ${ok} ${ok === 1 ? "memory" : "memories"} 💕`);
@@ -1510,13 +1537,18 @@
   try { thumbFails = JSON.parse(localStorage.getItem("om_thumbFails") || "{}") || {}; } catch {}
   const saveThumbFails = () => { try { localStorage.setItem("om_thumbFails", JSON.stringify(thumbFails)); } catch {} };
   let thumbRunning = false;
+  // Wait while the person is uploading, watching or making something: those go first.
+  const inUse = () => uploadsRunning > 0 || postingFor || document.hidden ||
+    ["#viewer", "#storyViewer", "#storyEditor", "#camera"].some((s) => !$(s).hidden);
+  async function whenIdle() { while (inUse()) await new Promise((r) => setTimeout(r, 2000)); }
   async function backfillThumbs() {
     if (thumbRunning) return;
     thumbRunning = true;
     try {
       for (;;) {
+        await whenIdle();
         const stale = (i) => i.type === "video" && (i.thumbV || 0) < THUMB_V;
-        const it = items.find((i) => !i.pending && !thumbTried.has(i.id) && (thumbFails[i.id] || 0) < 3 && (mode === "cloud" ? !i.thumbUrl || stale(i) : (!i.thumbBlob || stale(i)) && i.blob));
+        const it = items.find((i) => !i.pending && !thumbTried.has(i.id) && (thumbFails[i.id] || 0) < 2 && (mode === "cloud" ? !i.thumbUrl || stale(i) : (!i.thumbBlob || stale(i)) && i.blob));
         if (!it) break;
         thumbTried.add(it.id);
         const isVideo = it.type === "video";
@@ -1526,13 +1558,16 @@
         if (src) t = await makeThumb(src, 640, isVideo);
         else if (mode === "cloud") {
           if (isVideo && it.url) t = await makeThumb(it.url, 640, true);
-          if (!t) { try { src = await cloud.fetchBlob(it); } catch (e) { console.warn("preview: can't read the file", e); src = null; } }
+          // never download a whole big video just for its preview
+          if (!t && (!isVideo || (it.size || Infinity) < 12e6)) { try { src = await cloud.fetchBlob(it); } catch (e) { console.warn("preview: can't read the file", e); src = null; } }
           if (!t && src) t = await makeThumb(src, 640, isVideo);
         }
         if (!t) { thumbFails[it.id] = (thumbFails[it.id] || 0) + 1; saveThumbFails(); continue; }
         try {
           if (mode === "cloud") {
-            const old = it.thumbPath;
+            const now = items.find((i) => i.id === it.id);
+            if (!now || (now.thumbUrl && !stale(now))) continue; // the other phone was faster
+            const old = now.thumbPath;
             const meta = await cloud.uploadThumb(it.id, t);
             await cloud.setThumb(it.id, meta);
             if (old && old !== meta.thumbPath) cloud.removeFile(old).catch(() => {});
@@ -1551,7 +1586,7 @@
   let backfillTimer = 0;
   const scheduleBackfill = () => {
     clearTimeout(backfillTimer);
-    backfillTimer = setTimeout(async () => { await backfillThumbs(); await backfillHashes(); }, 1500);
+    backfillTimer = setTimeout(async () => { await backfillThumbs(); await backfillHashes(); }, 6000);
   };
   const hashTried = new Set();
   let hashRunning = false;
@@ -1586,11 +1621,10 @@
     const list = [];
     let n = 0;
     for (const { f, hash } of entries) {
-      const blob = await shrink(f);
       const when = f.lastModified && f.lastModified < Date.now() + 60000 ? f.lastModified : Date.now();
-      const item = newItem(studio, blob, { createdAt: when + n++ / 1000, hash });
+      const item = newItem(studio, f, { createdAt: when + n++ / 1000, hash });
       delete item.blob;
-      list.push({ item, blob });
+      list.push({ item, blob: f, raw: true }); // made smaller just before it uploads
     }
     return uploadQueue(list, "Uploading");
   }
@@ -1901,7 +1935,7 @@
       const b = new Blob(CAM.chunks, { type: mime });
       closeCamera();
       // selfie videos play mirrored, the way they looked while filming
-      if (b.size) openEditor({ file: new File([b], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime, lastModified: Date.now() }), mirror: CAM.recFacing === "user" });
+      if (b.size) openEditor({ file: new File([b], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime, lastModified: Date.now() }), mirror: CAM.recFacing === "user", own: true });
     };
     CAM.recFacing = CAM.facing;
     CAM.rec.start(250);
@@ -1985,8 +2019,7 @@
       if (mode === "cloud") {
         delete st.blob;
         blobCache.set(st.id, blob);
-        const t = await makeThumb(blob);
-        await cloud.upload(st, blob, null, t);
+        await cloud.upload(st, blob, null, makeThumb(blob));
       } else {
         await idb.put(st);
         stories.push(st);
@@ -2003,7 +2036,13 @@
   }
 
   // My own stories older than a day are removed for good.
+  let cleaningStories = false;
   async function cleanupStories() {
+    if (cleaningStories) return;
+    cleaningStories = true;
+    try { await removeOldStories(); } finally { cleaningStories = false; }
+  }
+  async function removeOldStories() {
     const old = stories.filter((x) => Date.now() - x.createdAt >= DAY && (mode !== "cloud" || x.by === myUid()));
     for (const x of old) {
       try {
@@ -2023,6 +2062,23 @@
     const d = Math.floor(m / 1440);
     return `${d} ${d === 1 ? "day" : "days"}`;
   };
+
+  // Load stories before they are opened, so they appear at once.
+  const warmed = new Map(); // id -> the loading <img> or <video>
+  function warm(x, withVideo) {
+    if (!x || warmed.has(x.id) || urls.has(x.id) || blobCache.has(x.id) || !x.url) return;
+    if (x.type === "video" && !withVideo) { if (x.thumbUrl) new Image().src = x.thumbUrl; return; }
+    const m = document.createElement(x.type === "video" ? "video" : "img");
+    if (x.type === "video") { m.preload = "auto"; m.playsInline = true; }
+    m.src = x.url;
+    warmed.set(x.id, m);
+  }
+  function warmStories() {
+    if (mode !== "cloud") return;
+    const live = new Set(stories.map((x) => x.id));
+    for (const id of warmed.keys()) if (!live.has(id)) warmed.delete(id);
+    for (const s of PEOPLE) liveStories(s).filter((x) => !seenByMe(x)).slice(0, 3).forEach((x) => warm(x));
+  }
 
   function openStories(s) {
     const list = liveStories(s);
@@ -2070,23 +2126,34 @@
     box.innerHTML = "";
     const src = urlFor(x);
     let m;
+    const ready = () => { SV.ready = true; box.classList.remove("wait"); };
+    box.classList.add("wait"); // a small spinner shows if it takes a moment
     if (x.type === "video") {
-      m = document.createElement("video");
+      m = warmed.get(x.id) || document.createElement("video");
+      warmed.delete(x.id);
       m.playsInline = true; m.autoplay = true; m.muted = false;
       if (thumbFor(x)) m.poster = thumbFor(x);
-      m.onloadeddata = () => { SV.ready = true; };
+      m.onloadeddata = ready;
+      if (m.readyState >= 2) ready();
       m.onended = () => nextStory();
-      m.src = src;
+      if (m.src !== src) m.src = src;
       m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
     } else {
       m = document.createElement("img");
       m.alt = "";
       m.draggable = false;
-      m.onload = () => { SV.ready = true; };
-      m.onerror = () => { SV.ready = true; };
+      // the small preview fills the screen until the full picture is here
+      const small = thumbFor(x);
+      if (small && small !== src) {
+        const ph = document.createElement("img");
+        ph.className = "sv-ph"; ph.alt = ""; ph.draggable = false; ph.src = small;
+        box.appendChild(ph);
+      }
+      m.onload = m.onerror = ready;
       m.src = src;
     }
     box.appendChild(m);
+    warm(SV.list[SV.idx + 1], true);
     rememberSeen(x);
   }
 
@@ -2352,6 +2419,7 @@
     closeEditorMedia();
     SE.items = []; SE.strokes = []; SE.filter = 0; SE.sel = null;
     SE.mirror = !!src.mirror;
+    SE.own = !!src.own; SE.file = src.file || null;
     const box = $("#seBase");
     box.innerHTML = "";
     if (src.frames) {
@@ -2681,6 +2749,11 @@
       drawOverlays(x, W, H);
       const b = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
       return new File([b], `story-${Date.now()}.jpg`, { type: "image/jpeg" });
+    }
+    // an untouched clip from the back camera is already right: post it as it is
+    if (SE.kind === "video" && SE.own && !SE.mirror && !SE.filter && !SE.items.length && !SE.strokes.length) {
+      const v = $("#seBase video"), k = v && v.videoHeight ? v.videoWidth / v.videoHeight : 0;
+      if (Math.abs(k - 9 / 16) < 0.02 && SE.file && SE.file.size < 30e6) return SE.file;
     }
     // video: draw every frame onto a canvas and record it together with the sound
     const W = 720, H = 1280;
