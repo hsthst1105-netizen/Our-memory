@@ -144,6 +144,41 @@
   const avatarTurn = (s, pick) => ((rotOf(pick) + ((settings.avatarRot && settings.avatarRot[s]) || 0)) % 360 + 360) % 360;
 
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
+  // A story video is stored as filmed. Its "look" (mirror, filter, drawings, text, stickers)
+  // is kept next to it and drawn on top whenever the video is shown.
+  const looks = new Map();
+  function lookOf(it) {
+    if (!it || !it.look) return null;
+    if (!looks.has(it.look)) {
+      let l = null;
+      try { l = { mirror: false, filter: "none", items: [], strokes: [], loops: 1, dur: 0, ...JSON.parse(it.look) }; } catch {}
+      looks.set(it.look, l);
+    }
+    return looks.get(it.look);
+  }
+  function lookLayer(look) {
+    const c = document.createElement("canvas");
+    c.className = "look"; c.width = 720; c.height = 1280;
+    const draw = () => { const x = c.getContext("2d"); x.clearRect(0, 0, 720, 1280); drawOverlays(x, 720, 1280, look); };
+    draw();
+    document.fonts.load('700 40px "Quicksand"').then(draw).catch(() => {});
+    return c;
+  }
+  async function lookThumb(blob, look) {
+    const bmp = await createImageBitmap(blob), W = 360, H = 640;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const x = c.getContext("2d");
+    try { await document.fonts.load('700 40px "Quicksand"'); } catch {}
+    x.save();
+    x.filter = filterCss(look.filter);
+    if (look.mirror) { x.translate(W, 0); x.scale(-1, 1); }
+    drawCover(x, bmp, bmp.width, bmp.height, W, H);
+    x.restore();
+    bmp.close();
+    drawOverlays(x, W, H, look);
+    return new Promise((r) => c.toBlob(r, "image/jpeg", 0.85));
+  }
+
   // Make a ~640px JPEG preview from a photo, or from a frame of a video.
   // Videos often start black (fade-in, or the phone hasn't drawn a frame yet), so we try a few
   // moments and keep the first one that isn't dark.
@@ -215,8 +250,9 @@
       v.removeAttribute("src"); v.load(); v.remove();
     }
   }
-  async function makeThumb(blob, max = 640, isVideo = false) {
+  async function makeThumb(blob, max = 640, isVideo = false, look = null) {
     try {
+      if (look) { const t = await videoFrame(blob, 960); return t && (await lookThumb(t, look)); }
       if (isVideo || (blob.type || "").startsWith("video")) return await videoFrame(blob, max);
       const src = await createImageBitmap(blob);
       try {
@@ -820,7 +856,7 @@
     editing = { ...it, stickers: it.stickers.map((s) => ({ ...s })) };
     selSticker = -1;
     const box = $("#mediaBox");
-    box.querySelectorAll("img,video,.vc,.vc-big").forEach((n) => n.remove());
+    box.querySelectorAll("img,video,.look,.vc,.vc-big").forEach((n) => n.remove());
     box.classList.remove("vc-hide", "vc-narrow");
     let m;
     if (it.type === "video") {
@@ -836,7 +872,7 @@
     const full = urlFor(it), prev = thumbFor(it);
     const local = !!(it.blob || blobCache.get(it.id));
     if (it.type === "video") {
-      if (prev) m.poster = prev;
+      if (prev && !it.look) m.poster = prev; // (a look's preview is already decorated)
       m.src = full;
     } else if (prev && !local) {
       m.src = prev; // shows instantly, sharp version follows
@@ -847,6 +883,9 @@
       m.src = full;
     }
     box.prepend(m);
+    const look = lookOf(it);
+    box.classList.toggle("has-look", !!look);
+    if (look) m.after(lookLayer(look));
     if (it.type === "video") setupVideoControls(m);
     $("#viewerDate").textContent = fmtDate(it.createdAt);
     $("#captionIn").value = it.caption;
@@ -963,9 +1002,11 @@
     const stage = $("#stage");
     stage.dataset.frame = editing.frame;
     const m = $("#mediaBox").querySelector("img,video");
-    m.style.filter = filterCss(editing.filter);
+    const look = lookOf(editing), layer2 = $("#mediaBox .look");
+    m.style.filter = [look && look.filter, editing.filter].filter((f) => f && f !== "none").map(filterCss).join(" ") || "none";
+    if (look) m.style.scale = look.mirror ? "-1 1" : "";
     // Size the media explicitly so the frame and sticker positions line up exactly
-    const nw = m.naturalWidth || m.videoWidth, nh = m.naturalHeight || m.videoHeight;
+    const nw = look ? 720 : m.naturalWidth || m.videoWidth, nh = look ? 1280 : m.naturalHeight || m.videoHeight;
     const r = rotOf(editing), side = r === 90 || r === 270;
     const box = $("#mediaBox");
     box.dataset.rot = r;
@@ -978,8 +1019,10 @@
       box.style.height = Math.round(dh * k) + "px";
       m.style.width = Math.round(nw * k) + "px";
       m.style.height = Math.round(nh * k) + "px";
+      if (layer2) { layer2.style.width = m.style.width; layer2.style.height = m.style.height; }
     }
     m.style.rotate = r ? r + "deg" : "";
+    if (layer2) layer2.style.rotate = m.style.rotate;
     $("#captionView").textContent = editing.caption;
     $("#favBtn").classList.toggle("on", !!editing.fav);
     $("#favBtn").setAttribute("aria-label", editing.fav ? "Unlike" : "Like");
@@ -1176,10 +1219,16 @@
         toast("Opened the original. Long-press it to save 📥");
         return;
       }
-      const blob = it.type === "image" ? await exportImage(it, src) : src;
+      let blob = src;
+      if (it.type === "image") blob = await exportImage(it, src);
+      else if (it.look) {
+        const url = URL.createObjectURL(src);
+        try { blob = await recordVideo({ url, look: lookOf(it), dur: lookOf(it).dur, loops: 1 }, (p) => toast(`Making your video… ${Math.round(Math.min(1, p) * 100)}%`)); }
+        finally { URL.revokeObjectURL(url); }
+      }
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `our-memory-${fmtDate(it.createdAt)}.${it.type === "image" ? "jpg" : ((src.type || it.mime || "").split("/")[1] || "mp4")}`;
+      a.download = `our-memory-${fmtDate(it.createdAt)}.${it.type === "image" ? "jpg" : ((blob.type || it.mime || "").split("/")[1] || "mp4")}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (e) {
@@ -1555,12 +1604,12 @@
         let src = it.blob || blobCache.get(it.id);
         if (!src) { try { const l = await idb.get(it.id); src = l && l.blob; } catch {} }
         let t = null;
-        if (src) t = await makeThumb(src, 640, isVideo);
+        if (src) t = await makeThumb(src, 640, isVideo, lookOf(it));
         else if (mode === "cloud") {
-          if (isVideo && it.url) t = await makeThumb(it.url, 640, true);
+          if (isVideo && it.url) t = await makeThumb(it.url, 640, true, lookOf(it));
           // never download a whole big video just for its preview
           if (!t && (!isVideo || (it.size || Infinity) < 12e6)) { try { src = await cloud.fetchBlob(it); } catch (e) { console.warn("preview: can't read the file", e); src = null; } }
-          if (!t && src) t = await makeThumb(src, 640, isVideo);
+          if (!t && src) t = await makeThumb(src, 640, isVideo, lookOf(it));
         }
         if (!t) { thumbFails[it.id] = (thumbFails[it.id] || 0) + 1; saveThumbFails(); continue; }
         try {
@@ -1923,19 +1972,20 @@
   function startRecording() {
     if (!window.MediaRecorder || !CAM.stream) { toast("Video recording isn't supported here 😢"); return; }
     const type = recMime();
-    try { CAM.rec = new MediaRecorder(CAM.stream, type ? { mimeType: type } : undefined); }
+    try { CAM.rec = new MediaRecorder(CAM.stream, type ? { mimeType: type, videoBitsPerSecond: 4e6 } : undefined); }
     catch { CAM.rec = new MediaRecorder(CAM.stream); }
     CAM.chunks = [];
     CAM.discard = false;
     CAM.rec.ondataavailable = (e) => { if (e.data && e.data.size) CAM.chunks.push(e.data); };
     CAM.rec.onstop = () => {
       clearInterval(CAM.tick);
+      CAM.recMs = Date.now() - CAM.recStart;
       if (CAM.discard) return;
       const mime = (CAM.rec.mimeType || type || "video/webm").split(";")[0];
       const b = new Blob(CAM.chunks, { type: mime });
       closeCamera();
       // selfie videos play mirrored, the way they looked while filming
-      if (b.size) openEditor({ file: new File([b], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime, lastModified: Date.now() }), mirror: CAM.recFacing === "user", own: true });
+      if (b.size) openEditor({ file: new File([b], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime, lastModified: Date.now() }), mirror: CAM.recFacing === "user", own: true, dur: CAM.recMs / 1000 });
     };
     CAM.recFacing = CAM.facing;
     CAM.rec.start(250);
@@ -2009,9 +2059,10 @@
     try { await startStream(); } catch { CAM.facing = CAM.facing === "user" ? "environment" : "user"; await startStream().catch(() => {}); toast("Only one camera here 📷"); }
   };
   $("#camGallery").onclick = () => $("#storyInput").click();
-  async function postStory(f, person) {
+  async function postStory(f, person, look) {
     const blob = await shrink(f);
     const st = newItem("story", blob, { kind: "story", person, createdAt: Date.now() });
+    if (look) st.look = JSON.stringify(look);
     postingFor = person;
     renderRings();
     toast("Posting your story… ✨");
@@ -2019,7 +2070,7 @@
       if (mode === "cloud") {
         delete st.blob;
         blobCache.set(st.id, blob);
-        await cloud.upload(st, blob, null, makeThumb(blob));
+        await cloud.upload(st, blob, null, makeThumb(blob, 640, false, lookOf(st)));
       } else {
         await idb.put(st);
         stories.push(st);
@@ -2125,17 +2176,31 @@
     const box = $("#svMedia");
     box.innerHTML = "";
     const src = urlFor(x);
-    let m;
+    let m, shown;
+    const look = lookOf(x);
+    SV.plays = 0;
     const ready = () => { SV.ready = true; box.classList.remove("wait"); };
     box.classList.add("wait"); // a small spinner shows if it takes a moment
     if (x.type === "video") {
       m = warmed.get(x.id) || document.createElement("video");
       warmed.delete(x.id);
       m.playsInline = true; m.autoplay = true; m.muted = false;
-      if (thumbFor(x)) m.poster = thumbFor(x);
+      if (thumbFor(x) && !look) m.poster = thumbFor(x);
       m.onloadeddata = ready;
       if (m.readyState >= 2) ready();
-      m.onended = () => nextStory();
+      m.onended = () => {
+        if (look && ++SV.plays < look.loops) { m.currentTime = 0; m.play().catch(() => {}); } // boomerang: again
+        else nextStory();
+      };
+      if (look) {
+        shown = document.createElement("div");
+        shown.className = "sv-look";
+        const small = thumbFor(x);
+        if (small) { const ph = document.createElement("img"); ph.className = "sv-ph"; ph.alt = ""; ph.src = small; shown.append(ph); }
+        m.style.scale = look.mirror ? "-1 1" : "";
+        m.style.filter = filterCss(look.filter);
+        shown.append(m, lookLayer(look));
+      }
       if (m.src !== src) m.src = src;
       m.play().catch(() => { m.muted = true; m.play().catch(() => {}); });
     } else {
@@ -2152,7 +2217,7 @@
       m.onload = m.onerror = ready;
       m.src = src;
     }
-    box.appendChild(m);
+    box.appendChild(shown || m);
     warm(SV.list[SV.idx + 1], true);
     rememberSeen(x);
   }
@@ -2164,7 +2229,11 @@
       const x = SV.list[SV.idx];
       const v = $("#svMedia video");
       let p = 0;
-      if (x && x.type === "video" && v) p = v.duration ? v.currentTime / v.duration : 0;
+      if (x && x.type === "video" && v) {
+        const look = lookOf(x), n = look ? look.loops : 1;
+        const d = isFinite(v.duration) && v.duration > 0 ? v.duration : (look && look.dur) || 0;
+        p = d ? (Math.min(SV.plays, n - 1) * d + v.currentTime) / (d * n) : 0;
+      }
       else if (SV.ready && !SV.paused) { SV.elapsed += dt; p = SV.elapsed / PHOTO_MS; }
       else p = SV.elapsed / PHOTO_MS;
       const bar = $$("#svBars .sv-bar i")[SV.idx];
@@ -2324,8 +2393,9 @@
     try {
       const copy = newItem("together", new Blob([], { type: x.mime || (x.type === "video" ? "video/mp4" : "image/jpeg") }), { type: x.type, createdAt: x.createdAt });
       delete copy.blob;
+      if (x.look) copy.look = x.look;
       if (mode === "cloud") {
-        Object.assign(copy, { path: x.path, url: x.url, thumbUrl: x.thumbUrl, thumbPath: x.thumbPath, mime: x.mime, by: x.by });
+        Object.assign(copy, { path: x.path, url: x.url, thumbUrl: x.thumbUrl, thumbPath: x.thumbPath, thumbV: x.thumbV, mime: x.mime, size: x.size, by: x.by });
         await cloud.saveItem(copy);
         await cloud.keepFile(x.id);
       } else {
@@ -2419,7 +2489,7 @@
     closeEditorMedia();
     SE.items = []; SE.strokes = []; SE.filter = 0; SE.sel = null;
     SE.mirror = !!src.mirror;
-    SE.own = !!src.own; SE.file = src.file || null;
+    SE.own = !!src.own; SE.dur = src.dur || 0; SE.file = src.file || null;
     const box = $("#seBase");
     box.innerHTML = "";
     if (src.frames) {
@@ -2494,9 +2564,9 @@
     c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
     redraw();
   }
-  function paintStrokes(ctx, W, H) {
+  function paintStrokes(ctx, W, H, look = SE) {
     ctx.lineCap = "round"; ctx.lineJoin = "round";
-    for (const s of SE.strokes) {
+    for (const s of look.strokes) {
       ctx.strokeStyle = s.color;
       ctx.lineWidth = s.size * (W / 400);
       ctx.beginPath();
@@ -2699,9 +2769,9 @@
     const k = Math.max(W / sw, H / sh);
     ctx.drawImage(src, (W - sw * k) / 2, (H - sh * k) / 2, sw * k, sh * k);
   }
-  function drawOverlays(ctx, W, H) {
-    paintStrokes(ctx, W, H);
-    for (const it of SE.items) {
+  function drawOverlays(ctx, W, H, look = SE) {
+    paintStrokes(ctx, W, H, look);
+    for (const it of look.items) {
       ctx.save();
       ctx.translate(it.x * W, it.y * H);
       ctx.rotate((it.r * Math.PI) / 180);
@@ -2736,7 +2806,7 @@
     if (text) $("#seBusyText").textContent = text;
     $("#seBusyBar").style.width = Math.round((p || 0) * 100) + "%";
   }
-  async function exportStory() {
+  async function exportStory(loops = 3) {
     try { await document.fonts.load('700 40px "Quicksand"'); } catch {}
     const filt = FILTERS[SE.filter].css;
     const needsVideo = SE.kind !== "image";
@@ -2750,51 +2820,50 @@
       const b = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.9));
       return new File([b], `story-${Date.now()}.jpg`, { type: "image/jpeg" });
     }
-    // an untouched clip from the back camera is already right: post it as it is
-    if (SE.kind === "video" && SE.own && !SE.mirror && !SE.filter && !SE.items.length && !SE.strokes.length) {
-      const v = $("#seBase video"), k = v && v.videoHeight ? v.videoWidth / v.videoHeight : 0;
-      if (Math.abs(k - 9 / 16) < 0.02 && SE.file && SE.file.size < 30e6) return SE.file;
-    }
-    // video: draw every frame onto a canvas and record it together with the sound
-    const W = 720, H = 1280;
+    const look = { mirror: SE.mirror, filter: FILTERS[SE.filter].id, items: SE.items, strokes: SE.strokes };
+    return recordVideo({ url: SE.kind === "video" ? SE.fileUrl : null, frames: SE.kind === "frames" ? SE.frames : null, look, dur: SE.dur, loops },
+      (p) => busy(true, "Making your story…", p));
+  }
+  // Draw every frame onto a canvas and record it together with the sound (takes as long as the video).
+  async function recordVideo({ url, frames, look, dur, loops }, onStep) {
+    try { await document.fonts.load('700 40px "Quicksand"'); } catch {}
+    const W = 720, H = 1280, filt = filterCss(look.filter);
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const x = c.getContext("2d");
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     const dest = ac.createMediaStreamDestination();
-    let vid = null, dur;
-    if (SE.kind === "video") {
+    let vid = null;
+    const seq = frames ? boomSeq(frames.length) : null;
+    if (seq) dur = (seq.length * loops) / 15;
+    else {
       vid = document.createElement("video");
-      vid.src = SE.fileUrl; vid.playsInline = true; vid.muted = false;
+      vid.src = url; vid.playsInline = true; vid.muted = false;
       await new Promise((r) => { vid.onloadedmetadata = r; vid.onerror = r; });
-      dur = Math.min(vid.duration || 15, 30);
+      dur = Math.min((isFinite(vid.duration) && vid.duration) || dur || 15, 30);
       try { ac.createMediaElementSource(vid).connect(dest); } catch {}
     }
-    const seq = SE.kind === "frames" ? boomSeq(SE.frames.length) : null;
-    if (!dur) dur = SE.kind === "frames" ? (seq.length * 3) / 15 : 15;
     const stream = new MediaStream([...c.captureStream(30).getVideoTracks(), ...dest.stream.getAudioTracks()]);
     const type = recMime();
     const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 4e6 } : undefined);
     const chunks = [];
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     const done = new Promise((r) => (rec.onstop = r));
-    if (vid) { vid.currentTime = 0; await vid.play().catch(() => {}); }
+    if (vid) { vid.currentTime = 0; await vid.play().catch(() => { vid.muted = true; return vid.play().catch(() => {}); }); }
     rec.start(250);
     const t0 = performance.now();
     await new Promise((resolve) => {
       const frame = () => {
         const t = (performance.now() - t0) / 1000;
         x.fillStyle = "#000"; x.fillRect(0, 0, W, H);
+        x.save();
         x.filter = filt;
         if (vid) {
-          if (SE.mirror) { x.save(); x.translate(W, 0); x.scale(-1, 1); }
+          if (look.mirror) { x.translate(W, 0); x.scale(-1, 1); }
           drawCover(x, vid, vid.videoWidth || W, vid.videoHeight || H, W, H);
-          if (SE.mirror) x.restore();
-        }
-        else if (seq) { const f = SE.frames[seq[Math.floor(t * 15) % seq.length]]; drawCover(x, f, f.width, f.height, W, H); }
-        else drawCover(x, SE.base, SE.base.naturalWidth, SE.base.naturalHeight, W, H);
-        x.filter = "none";
-        drawOverlays(x, W, H);
-        busy(true, "Making your story…", t / dur);
+        } else { const f = frames[seq[Math.floor(t * 15) % seq.length]]; drawCover(x, f, f.width, f.height, W, H); }
+        x.restore();
+        drawOverlays(x, W, H, look);
+        onStep(t / dur);
         if (t >= dur) return resolve();
         requestAnimationFrame(frame);
       };
@@ -2807,12 +2876,40 @@
     const mime = (rec.mimeType || type || "video/webm").split(";")[0];
     return new File([new Blob(chunks, { type: mime })], `story-${Date.now()}.${mime.includes("mp4") ? "mp4" : "webm"}`, { type: mime });
   }
-  async function finish(after) {
+  // Can both phones play this file as it is? iPhone's HEVC often can't be played on Android.
+  async function playsAnywhere(f) {
+    if (!/mp4|quicktime|m4v/.test(f.type)) return false;
+    const MB = 1024 * 1024;
+    const s = await new Blob([f.slice(0, 2 * MB), f.slice(Math.max(2 * MB, f.size - 4 * MB))]).arrayBuffer();
+    const text = new TextDecoder("latin1").decode(s);
+    return text.includes("avc1") && !/hvc1|hev1|dvh1|dvhe|av01/.test(text);
+  }
+  // What to post: the video as filmed plus its look, so there is nothing to wait for.
+  async function storyToPost() {
+    if (SE.kind === "frames") {
+      // boomerang: record it once and let the viewer repeat it
+      return { f: await exportStory(1), look: { loops: 3, dur: boomSeq(SE.frames.length).length / 15 } };
+    }
+    if (SE.kind !== "video") return { f: await exportStory() };
+    const v = $("#seBase video"), dur = (v && isFinite(v.duration) && v.duration) || SE.dur;
+    let f = SE.file;
+    const r3 = (n) => Math.round(n * 1000) / 1000;
+    const look = {
+      mirror: SE.mirror, filter: FILTERS[SE.filter].id, dur: r3(dur),
+      items: SE.items.map(({ id, ...i }) => ({ ...i, x: r3(i.x), y: r3(i.y), s: r3(i.s), r: r3(i.r) })),
+      strokes: SE.strokes.map((s) => ({ color: s.color, size: s.size, pts: s.pts.map(([a, b]) => [r3(a), r3(b)]) })),
+    };
+    const quick = f && dur && dur <= 30.5 && f.size <= 3e6 + 1.6e6 * dur && JSON.stringify(look).length < 1e5 && (SE.own || (await playsAnywhere(f)));
+    if (!quick) return { f: await exportStory() };
+    if (f.type === "video/quicktime") f = new File([f], f.name.replace(/\.\w+$/, "") + ".mp4", { type: "video/mp4" });
+    return { f, look };
+  }
+  async function finish(after, make = exportStory) {
     const v = $("#seBase video");
     if (v) v.pause();
     busy(true, "Making your story…", 0);
     try {
-      const f = await exportStory();
+      const f = await make();
       busy(false);
       await after(f);
     } catch (e) {
@@ -2822,7 +2919,7 @@
       if (v) v.play().catch(() => {});
     }
   }
-  $("#seShare").onclick = () => finish(async (f) => { const who = iAm; closeEditor(); await postStory(f, who); });
+  $("#seShare").onclick = () => finish(async ({ f, look }) => { const who = iAm; closeEditor(); await postStory(f, who, look); }, storyToPost);
   $("#seSave").onclick = () => finish(async (f) => {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(f); a.download = f.name; a.click();

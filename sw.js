@@ -1,7 +1,7 @@
 // Cache the app shell so it opens instantly and offline (photos live in IndexedDB).
 // Saved copies are shown right away; the newest files are fetched in the
 // background. A new VERSION here installs fresh files and the app reloads into them.
-const VERSION = "2026.12.29-51";
+const VERSION = "2026.12.29-52";
 const CACHE = "our-memory-" + VERSION;
 const SDK_CACHE = "our-memory-sdk"; // kept between versions: these files never change
 const SHELL = ["./", "index.html", "styles.css", "app.js", "cloud.js", "firebase-config.js", "icon.svg", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];

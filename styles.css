@@ -159,7 +159,7 @@ input { font: inherit; color: inherit; }
 }
 .media-box { position: relative; overflow: hidden; }
 .media-box { min-width: 120px; min-height: 120px; }
-.media-box img, .media-box video { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: block; max-width: none; max-height: none; object-fit: contain; transition: rotate .25s ease; }
+.media-box img, .media-box video, .media-box .look { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: block; max-width: none; max-height: none; object-fit: contain; transition: rotate .25s ease; }
 .stage { width: fit-content; }
 .stickers { position: absolute; inset: 0; pointer-events: none; }
 .stk {
@@ -766,3 +766,15 @@ input { font: inherit; color: inherit; }
 /* notes: any length, several lines */
 .note-in { resize: none; min-height: 52px; max-height: 30vh; line-height: 1.3; overflow-y: auto; display: block; }
 .caption { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; max-height: 30vh; overflow-y: auto; }
+
+/* story videos with a look drawn on top (always 9:16) */
+.look { pointer-events: none; }
+.media-box.has-look video { object-fit: cover; }
+#viewer.full .media-box.has-look video, #viewer.full .media-box.has-look .look {
+  width: min(100vw, calc(100dvh * 9 / 16)) !important; height: min(100dvh, calc(100vw * 16 / 9)) !important; object-fit: cover; }
+#viewer.full .media-box.has-look[data-rot="90"] video, #viewer.full .media-box.has-look[data-rot="90"] .look,
+#viewer.full .media-box.has-look[data-rot="270"] video, #viewer.full .media-box.has-look[data-rot="270"] .look {
+  width: min(100dvh, calc(100vw * 9 / 16)) !important; height: min(100vw, calc(100dvh * 16 / 9)) !important; }
+.sv-look { position: relative; overflow: hidden; width: min(100vw, 520px, calc(100dvh * 9 / 16)); aspect-ratio: 9 / 16; }
+.sv-look > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sv-media .sv-look video { object-fit: cover; }
